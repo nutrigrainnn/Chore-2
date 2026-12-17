@@ -171,7 +171,7 @@ All phases below are built (see `docs/changelog.md`). Next steps are in `docs/pl
 
 1. Plan and art direction (Toy army)
 2. Tokens and core components
-3. Households and invites (join by code or link), 8-player cap
+3. Households and invites (join by code or link, leave any time), 8-player cap
 4. Missions board: capture, claim, complete, points and instant feedback (the template breakdown was later removed)
 5. Weekly scoreboard and the winner's pass
 6. Repeating chores with rotation

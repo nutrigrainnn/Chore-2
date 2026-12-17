@@ -163,3 +163,15 @@ test('bought prizes: only the buyer can buy or tick one off, and the price is fi
   await assertSucceeds(updateDoc(doc(as('alice'), `households/${HID}/buys/b1`), { status: 'had', hadAt: 2 }));
   await assertFails(deleteDoc(doc(as('alice'), `households/${HID}/buys/b1`)));
 });
+
+test('leaving: a member can remove only themselves', async () => {
+  await seed(['alice', 'bob', 'carol']);
+  const leave = (who, remove) => updateDoc(doc(as(who), `households/${HID}`), {
+    memberIds: ['alice', 'bob', 'carol'].filter(u => u !== remove),
+    members: Object.fromEntries(['alice', 'bob', 'carol'].filter(u => u !== remove).map(u => [u, member(u)])),
+  });
+  await assertFails(leave('alice', 'bob'));
+  await assertFails(leave('mallory', 'alice'));
+  await assertSucceeds(leave('bob', 'bob'));
+  await assertFails(getDocs(collection(as('bob'), `households/${HID}/missions`)), 'gone means gone');
+});

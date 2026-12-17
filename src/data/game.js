@@ -64,6 +64,58 @@ export class Game {
     return this.hid;
   }
 
+  /**
+   * Leave the squad. Your claimed missions go back on the open board, favours
+   * you'd taken go back to the squad, and your open asks are cancelled. Your
+   * past points stay in the squad's history. You can rejoin with the code.
+   */
+  async leaveHousehold() {
+    const uid = this.uid, hid = this.hid, now = this.now();
+    if (!hid) return false;
+    // Tidy up first, while still a member (the rules only let members write these).
+    const active = await this.db.query(this.H('missions'), [['active', '==', true]]);
+    const favours = await this.db.query(this.H('favours'), [['status', 'in', ['open', 'taken', 'done']]]);
+    const h0 = await this.db.get(this.H());
+    const others = h0.memberIds.filter(u => u !== uid);
+    const needs = approvalsNeeded(others.length);
+    await this.db.transaction(async (tx) => {
+      for (const m of active) {
+        if (m.status === 'claimed' && m.claimedBy === uid) {
+          tx.update(this.H(`missions/${m.id}`), { status: 'open', claimedBy: null, assigned: false, openedAt: now, raided: false });
+        } else if (m.status === 'pending' && m.completedBy === uid) {
+          // Nobody's left to wave it through for you: it counts as done.
+          tx.update(this.H(`missions/${m.id}`), { status: 'done', active: false, 'proof.photo': false });
+          tx.delete(this.H(`proofs/${m.id}`));
+        } else if (m.status === 'pending') {
+          // One fewer player: a thumbs-up you'd have given may no longer be possible.
+          const approvals = m.proof.approvals.filter(u => u !== uid);
+          const need = Math.min(m.proof.needs, needs);
+          if (approvals.length >= need) {
+            tx.update(this.H(`missions/${m.id}`), { status: 'done', active: false, 'proof.approvals': approvals, 'proof.needs': need, 'proof.photo': false });
+            tx.delete(this.H(`proofs/${m.id}`));
+          } else {
+            tx.update(this.H(`missions/${m.id}`), { 'proof.approvals': approvals, 'proof.needs': need });
+          }
+        }
+      }
+      for (const f of favours) {
+        if (f.from === uid && f.status === 'open') tx.update(this.H(`favours/${f.id}`), { status: 'cancelled', updatedAt: now });
+        else if (f.takenBy === uid && f.status === 'taken') tx.update(this.H(`favours/${f.id}`), { status: 'open', takenBy: null, updatedAt: now });
+      }
+    });
+    // Then step out of the squad.
+    await this.db.transaction(async (tx) => {
+      const h = await tx.get(this.H());
+      if (!h.memberIds.includes(uid)) return;
+      const { [uid]: _gone, ...members } = h.members;
+      tx.update(this.H(), { memberIds: h.memberIds.filter(u => u !== uid), members });
+      tx.delete(this.H(`push/${uid}`));
+      tx.delete(`users/${uid}`);
+    });
+    this.hid = null;
+    return true;
+  }
+
   makeCode() {
     const { inviteAlphabet: a, inviteCodeLength: n } = CONFIG.household;
     let s = '';

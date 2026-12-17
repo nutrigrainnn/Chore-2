@@ -31,7 +31,7 @@ const ui = {
   prizeDraft: '', prizeError: null, prizeTier: CONFIG.prizes.defaultTier,
   onboarding: { name: '', code: (params.get('join') ?? '').toUpperCase(), mode: params.get('join') ? 'join' : 'start', error: null, busy: false },
   tour: null, tourDismissed: false,
-  accountConflict: false, confirmSignOut: false,
+  accountConflict: false, confirmSignOut: false, confirmLeave: false,
 };
 let state = null;
 let game = null;
@@ -316,6 +316,21 @@ const act = {
     await push.disable().catch(() => {});
     if (await run(async () => { await game.db.signOut(); return true; })) location.replace(location.pathname);
   },
+  async leaveSquad() {
+    if (!ui.confirmLeave) { ui.confirmLeave = true; render(); return; }
+    feel('tap');
+    const squad = state?.household?.name ?? 'the squad';
+    unwatch?.(); unwatch = null;
+    if (await run(() => game.leaveHousehold())) {
+      state = null; ui.confirmLeave = false; ui.tab = 'hq';
+      history.replaceState(null, '', location.pathname + (params.has('demo') ? '?demo' : params.has('emulator') ? '?emulator' : ''));
+      toast(`You\u2019ve left ${squad}. Start a new squad or join another.`);
+      render();
+    } else {
+      ui.confirmLeave = false;
+      startWatching();
+    }
+  },
   async shareInvite() {
     const link = `${location.origin}/?join=${state.household.code}`;
     const text = `Join my Chore Warfare squad! Code ${state.household.code}`;
@@ -352,6 +367,7 @@ async function compressPhoto(file) {
 function setTab(tab, focus = true) {
   ui.tab = tab;
   ui.confirmDelete = null;
+  ui.confirmLeave = false;
   if (location.hash !== `#${tab}`) history.replaceState(null, '', `#${tab}`);
   if (focus) { render(); window.scrollTo(0, 0); document.getElementById('main')?.focus({ preventScroll: true }); }
 }

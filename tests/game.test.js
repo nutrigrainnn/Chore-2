@@ -461,3 +461,56 @@ test('prizes saved before prices existed cost the default tier', async () => {
   const s = await stateOf(a);
   assert.equal(s.prizes[0].price, CONFIG.prizes.tiers.find(t => t.key === CONFIG.prizes.defaultTier).price);
 });
+
+test('leaving the squad: chores and favours go back, and you can rejoin with the code', async () => {
+  const { players, code, store, clock } = await squad(3);
+  const [a, b, c] = players;
+  const claimed = (await c.captureChore('scrub the oven')).missionIds[0];
+  await c.claim(claimed);
+  await c.complete((await c.captureChore('clean the bathroom')).missionIds[0]);
+  const fAsk = await c.askFavour({ title: 'Grab milk', offer: 'Coffee' });
+  const fTake = await a.askFavour({ title: 'Post a parcel', offer: 'Biscuits' });
+  await c.favour(fTake, 'take');
+  // A's mission waits for 2 thumbs-up; C gave one, then leaves.
+  await a.setVerification(true);
+  const waiting = (await a.captureChore('mop the floor')).missionIds[0];
+  await a.complete(waiting);
+  await c.approve(waiting);
+
+  assert.equal(await c.leaveHousehold(), true);
+  assert.equal(c.hid, null);
+  const h = await a.db.get(a.H());
+  assert.deepEqual(h.memberIds, ['p0', 'p1']);
+  assert.equal(h.members.p2, undefined);
+  const m = await a.db.get(a.H(`missions/${claimed}`));
+  assert.equal(m.status, 'open');
+  assert.equal(m.claimedBy, null);
+  assert.equal((await a.db.get(a.H(`favours/${fAsk}`))).status, 'cancelled');
+  assert.equal((await a.db.get(a.H(`favours/${fTake}`))).status, 'open');
+  const w = await a.db.get(a.H(`missions/${waiting}`));
+  assert.deepEqual([w.status, w.proof.needs, w.proof.approvals], ['pending', 1, []], 'now needs the one other player');
+  await b.approve(waiting);
+  assert.equal((await a.db.get(a.H(`missions/${waiting}`))).status, 'done');
+
+  const s = await stateOf(a);
+  assert.deepEqual(s.members.map(x => x.uid), ['p0', 'p1']);
+  assert.equal(s.totals.p2, undefined, 'off the scoreboard');
+  assert.equal((await a.db.query(a.H('ledger'), [['uid', '==', 'p2']])).length, 1, 'history stays');
+
+  // Fresh start for the leaver.
+  const again = new Game(store.as('p2'), { now: () => clock.t });
+  assert.equal(await again.init(), null);
+  await again.joinHousehold({ code, playerName: 'Back again' });
+  assert.equal((await a.db.get(a.H())).memberIds.length, 3);
+});
+
+test('leaving a pending mission of your own waves it through', async () => {
+  const { players } = await squad(2);
+  const [a, b] = players;
+  await a.setVerification(true);
+  const mid = (await b.captureChore('mop the floor')).missionIds[0];
+  await b.complete(mid, { photo: 'data:image/jpeg;base64,AAAA' });
+  await b.leaveHousehold();
+  assert.equal((await a.db.get(a.H(`missions/${mid}`))).status, 'done');
+  assert.equal(await a.db.get(a.H(`proofs/${mid}`)), null);
+});

@@ -59,6 +59,13 @@ service cloud.firestore {
         && request.resource.data.memberIds.size() <= maxPlayers()
         && request.resource.data.members.diff(resource.data.members).affectedKeys().hasOnly([me()]);
 
+      // Leaving: a member may remove only themselves.
+      allow update: if isMember(hid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'members'])
+        && request.resource.data.memberIds == resource.data.memberIds.removeAll([me()])
+        && request.resource.data.members.diff(resource.data.members).affectedKeys().hasOnly([me()])
+        && !(me() in request.resource.data.members);
+
       allow delete: if false;
 
       // Points: append-only. Entries can be added, never edited or removed.

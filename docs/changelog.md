@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-17: Leave a squad
+
+- **Squad → Leave the squad.** Tap Leave squad, then confirm. You go back to the welcome screen to start or join another squad, and you can rejoin the old one with its code.
+- What happens when you leave:
+  - Missions you'd claimed go back on the open board.
+  - Favours you'd taken go back to the squad, and your open asks are cancelled.
+  - Your own missions still waiting for a thumbs-up count as done.
+  - Anyone else's waiting mission needs one fewer thumbs-up if your vote is no longer possible.
+  - You drop off the scoreboard, but your past points stay in the squad's history.
+- Security rules: a player can remove only themselves from a squad.
+- Tests: 56 unit and game tests, 21 emulator tests.
+
+**For you to do:** re-publish `firestore.rules` in the Firebase console. Until then, leaving fails with "HQ said no to that".
+
 ## 2026-12-17: App keeps working if the rules are out of date
 
 - If the published Firebase rules don't include the prize shop yet, the rest of the app now loads normally. Before, one refused request made the app show "HQ said no to that". The shop shows "The prize shop opens once the latest Firebase rules are published" until they are.

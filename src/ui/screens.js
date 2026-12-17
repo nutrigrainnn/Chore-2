@@ -391,10 +391,27 @@ export function squadScreen(ctx) {
       toggle('Sounds', 'Bleeps and fanfares', prefs.sound, (on) => { prefs.sound = on; ctx.rerender(); }),
       toggle('Vibration', 'A little buzz on phones that support it', prefs.haptics, (on) => { prefs.haptics = on; ctx.rerender(); }),
       notificationsSetting(ctx)),
+    leaveCard(ctx),
     el('div', { class: 'btn-row' },
       el('button', { class: 'btn btn--ghost', type: 'button', onClick: () => ctx.act.replayTour() }, 'Show me around again'),
       el('button', { class: 'btn btn--ghost', type: 'button', onClick: () => ctx.go.sheet({ type: 'credits' }) }, 'Credits')),
     ctx.demoNote);
+}
+
+function leaveCard(ctx) {
+  const { state, ui } = ctx;
+  const solo = state.members.length === 1;
+  return el('section', { class: 'card', 'aria-label': 'Leave the squad' },
+    el('h2', { class: 'display section-title' }, 'Leave the squad'),
+    el('p', { class: 'muted', style: 'font-size:var(--fs-sm)' }, ui.confirmLeave
+      ? (solo
+        ? `You\u2019re the only one in ${state.household.name}. Leave and it sits empty until someone joins with the code.`
+        : `Your claimed missions go back to the squad, and you drop off the scoreboard. You can rejoin any time with code ${state.household.code}.`)
+      : 'Moving out, or joining a different squad? You can leave any time.'),
+    el('div', { class: 'btn-row' },
+      el('button', { class: `btn ${ui.confirmLeave ? 'btn--raid' : 'btn--ghost'}`, type: 'button', onClick: () => ctx.act.leaveSquad() },
+        ui.confirmLeave ? `Yes, leave ${state.household.name}` : 'Leave squad'),
+      ui.confirmLeave && el('button', { class: 'btn btn--ghost', type: 'button', onClick: () => { ui.confirmLeave = false; ctx.rerender(); } }, 'Stay')));
 }
 
 function notificationsSetting(ctx) {

@@ -74,6 +74,17 @@ test('two players play a game through Firebase with the rules on', async () => {
   await ari.hadPrize(bought.id);
   assert.ok(await ari.ensureRepeats() > 0);
 
+  // Bo leaves: their claimed mission goes back, and they're out of the squad.
+  const left = (await bo.captureChore('mop the floor')).missionIds[0];
+  await bo.claim(left);
+  await bo.leaveHousehold();
+  assert.equal((await ari.db.get(ari.H(`missions/${left}`))).status, 'open');
+  assert.deepEqual((await ari.db.get(ari.H())).memberIds, [ari.uid]);
+  await assert.rejects(bo.db.query(`households/${ari.hid}/missions`, []), { code: 'permission-denied' });
+  assert.equal(await bo.init(), null);
+  await bo.joinHousehold({ code, playerName: 'Bo' });
+  assert.equal((await ari.db.get(ari.H())).memberIds.length, 2);
+
   const again = await device('ari-again');
   assert.equal(again.uid === ari.uid, false, 'a new device is a new anonymous player');
 });
