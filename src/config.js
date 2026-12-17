@@ -33,6 +33,12 @@ export const CONFIG = Object.freeze({
     soloNeedsToBeat: true,
   },
 
+  prizes: {
+    // Custom rewards the squad adds for the week's winner, on top of the pass.
+    max: 5,
+    textMaxLength: 60,
+  },
+
   repeat: {
     // How often a repeating chore can come back.
     units: ['day', 'week'],

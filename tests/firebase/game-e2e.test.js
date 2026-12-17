@@ -50,8 +50,21 @@ test('two players play a game through Firebase with the rules on', async () => {
 
   await ari.captureChore('take out the bins', { repeat: { every: 1, unit: 'week' }, rotate: true, firstUp: ari.uid });
 
+  await bo.addPrize('Picks the takeaway');
+
+  // Proof photos: squad-wide; switching off waves through what's waiting.
+  await bo.setVerification(true);
+  const oven = (await ari.captureChore('scrub the oven')).missionIds[0];
+  assert.equal((await ari.complete(oven, { photo: 'data:image/jpeg;base64,AAAA' })).pending, true);
+  await bo.setVerification(false);
+  assert.equal((await ari.db.get(ari.H(`missions/${oven}`))).status, 'done');
+
   clock.t += 7 * DAY;
   assert.deepEqual(await bo.settleWeek(), [ari.uid]);
+  const [pass] = await ari.db.query(ari.H('passes'), [['uid', '==', ari.uid]]);
+  assert.deepEqual(pass.prizes, ['Picks the takeaway']);
+  await ari.collectPrize(pass.id, 0);
+  await assert.rejects(bo.collectPrize(pass.id, 0), { code: 'not-yours' });
   assert.ok(await ari.ensureRepeats() > 0);
 
   const again = await device('ari-again');

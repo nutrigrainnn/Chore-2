@@ -335,3 +335,57 @@ test('snapshot hides stale favours and shows my usable passes', async () => {
   assert.deepEqual(s.favours.map(f => f.title), ['New one']);
   assert.deepEqual(s.myPasses, []);
 });
+
+test('proof photos are one squad-wide setting, and everyone sees who changed it', async () => {
+  const { players } = await squad(3);
+  const [a, b, c] = players;
+  await b.setVerification(true);
+  const s = await stateOf(c);
+  assert.equal(s.verification, true, 'on for everyone, not just the player who flipped it');
+  assert.equal(s.verificationBy, 'p1');
+  const { missionIds } = await c.captureChore('scrub the oven');
+  assert.equal((await c.complete(missionIds[0], { photo: 'data:image/jpeg;base64,AAAA' })).pending, true);
+});
+
+test('turning proof photos off waves through anything waiting, but not a challenge', async () => {
+  const { players } = await squad(3);
+  const [a, b] = players;
+  await a.setVerification(true);
+  const [waiting] = (await a.captureChore('scrub the oven')).missionIds;
+  const [challenged] = (await a.captureChore('wash the windows')).missionIds;
+  await a.complete(waiting, { photo: 'data:image/jpeg;base64,AAAA' });
+  await a.complete(challenged, { photo: 'data:image/jpeg;base64,BBBB' });
+  await b.challenge(challenged);
+  await b.setVerification(false);
+  assert.equal((await a.db.get(a.H(`missions/${waiting}`))).status, 'done');
+  assert.equal(await a.photo(waiting), null, 'photo deleted');
+  assert.equal((await a.db.get(a.H(`missions/${challenged}`))).status, 'disputed', 'the vote still happens');
+  assert.ok(await a.photo(challenged));
+});
+
+test('custom prizes: the squad adds them, the winner gets them with the pass and ticks them off', async () => {
+  const { players, clock } = await squad(2);
+  const [a, b] = players;
+  await a.addPrize('  Picks the takeaway ');
+  await b.addPrize('Chooses the movie');
+  await assert.rejects(b.addPrize('picks the takeaway'), { code: 'dupe' });
+  await assert.rejects(a.addPrize('   '), { code: 'empty' });
+  const s = await stateOf(b);
+  assert.deepEqual(s.prizes.map(p => p.text), ['Picks the takeaway', 'Chooses the movie']);
+  await b.removePrize(s.prizes[1].id);
+  for (let i = 0; i < CONFIG.prizes.max - 1; i++) await a.addPrize(`Prize ${i}`);
+  await assert.rejects(a.addPrize('one too many'), { code: 'limit' });
+  for (let i = 0; i < CONFIG.prizes.max - 1; i++) await a.removePrize((await stateOf(a)).prizes.at(-1).id);
+
+  const c = await a.captureChore('scrub the oven');
+  await a.complete(c.missionIds[0]);
+  clock.t += 7 * DAY;
+  await b.settleWeek();
+  await b.addPrize('Added after the week was settled');
+  const [pass] = await a.db.query(a.H('passes'));
+  assert.deepEqual(pass.prizes, ['Picks the takeaway'], 'prizes are locked in when the week is won');
+  await assert.rejects(b.collectPrize(pass.id, 0), { code: 'not-yours' });
+  await a.collectPrize(pass.id, 0);
+  await a.collectPrize(pass.id, 0);
+  assert.deepEqual((await a.db.get(a.H(`passes/${pass.id}`))).collected, [0]);
+});

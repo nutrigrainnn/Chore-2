@@ -76,8 +76,12 @@ function scoreboard(ctx) {
     const prev = state.lastWeek.totals[state.uid] ?? 0;
     lastLine = `Last week you scored ${prev}. Beat it to win a pass.`;
   } else if (lastWin.length) {
-    lastLine = `Last week: ${lastWin.map(u => nameOf(state, u)).join(' & ')} won the pass.`;
+    const won = state.passes.find(p => lastWin.includes(p.uid))?.prizes ?? [];
+    lastLine = `Last week: ${lastWin.map(u => nameOf(state, u)).join(' & ')} won the pass${won.length ? ` + ${won.join(', ')}` : ''}.`;
   }
+  const prizeLine = state.prizes.length
+    ? el('p', { class: 'prize-line' }, el('strong', {}, 'Win this week: '), ['a pass', ...state.prizes.map(p => p.text)].join(' \u00b7 '))
+    : null;
   return el('section', { class: 'panel scoreboard', 'aria-labelledby': 'sb-title', 'data-tour': 'scoreboard' },
     el('h2', { id: 'sb-title', class: 'visually-hidden' }, 'This week\u2019s scores'),
     el('ol', { class: 'bars' }, state.members.map(m => {
@@ -89,6 +93,7 @@ function scoreboard(ctx) {
         el('span', { class: 'bar-tag' }, m.onCeasefire ? 'ceasefire' : state.members.length > 1 ? ['1st', '2nd', '3rd'][rank[m.uid] - 1] ?? `${rank[m.uid]}th` : 'this week'));
     })),
     el('p', { class: 'sarge' }, standingLine(state)),
+    prizeLine,
     lastLine && el('p', { class: 'section-note', style: 'margin:0' }, lastLine));
 }
 
@@ -114,11 +119,21 @@ export function hqScreen(ctx) {
   const done = ms.filter(m => m.status === 'done').sort((a, b) => b.completedAt - a.completedAt).slice(0, 6);
 
   const banners = [];
-  if (state.myPasses.length) {
+  const myWins = state.passes.filter(p => p.uid === state.uid);
+  const owed = myWins.flatMap(p => (p.prizes ?? []).map((text, i) => ({ pass: p, i, text, got: (p.collected ?? []).includes(i) })));
+  if (state.myPasses.length || owed.some(o => !o.got)) {
     banners.push(el('div', { class: 'banner', 'data-tour': 'pass' },
-      el('div', { class: 'banner-icon' }, icon('pass', 28)),
-      el('p', {}, el('strong', {}, `You won last week! ${plural(state.myPasses.length, 'pass', 'passes')} to use. `),
-        'Open one of your chores and tap ', el('strong', {}, 'Use pass'), ' to hand it back to the squad.')));
+      el('div', { class: 'banner-icon' }, icon('crown', 28)),
+      el('div', { class: 'banner-body' },
+        el('p', {}, el('strong', {}, 'You won last week! '),
+          state.myPasses.length
+            ? ['Open one of your chores and tap ', el('strong', {}, 'Use pass'), ' to hand it back to the squad.']
+            : 'Pass used.'),
+        owed.length > 0 && el('ul', { class: 'prize-list', 'aria-label': 'Your prizes' }, owed.map(o => el('li', {},
+          el('span', { class: o.got ? 'prize-got' : '' }, o.text, o.got && el('span', { class: 'visually-hidden' }, ' (had it)')),
+          o.got
+            ? el('span', { style: 'font-size:var(--fs-sm)', 'aria-hidden': 'true' }, 'Had it')
+            : el('button', { class: 'btn', type: 'button', 'aria-label': `Had it: ${o.text}`, onClick: () => ctx.act.collectPrize(o.pass, o.i) }, 'Had it')))))));
   }
   if (me?.onCeasefire) {
     banners.push(el('div', { class: 'banner banner--sky' },
@@ -261,7 +276,7 @@ export function favoursScreen(ctx) {
         el('label', { for: 'fv-offer' }, 'What will you give?'),
         el('input', { id: 'fv-offer', class: 'input', value: f.offer, maxlength: String(CONFIG.favours.offerMaxLength), placeholder: 'Your reward, your call', autocomplete: 'off', onInput: (e) => { f.offer = e.target.value; } }),
         el('div', { class: 'chips', 'aria-label': 'Ideas' }, OFFER_IDEAS.map(idea => el('button', {
-          type: 'button', class: 'chip', style: 'cursor:pointer;min-height:36px', onClick: () => { f.offer = idea; ctx.rerender(); },
+          type: 'button', class: 'chip chip--pick', onClick: () => { f.offer = idea; ctx.rerender(); },
         }, idea)))),
       ui.favourError && el('p', { class: 'form-error', role: 'alert' }, ui.favourError),
       el('button', { class: 'btn btn--go btn--wide', type: 'submit' }, icon('favour', 20), 'Ask the squad')),
@@ -310,20 +325,53 @@ export function squadScreen(ctx) {
               class: 'btn btn--sky', type: 'button', onClick: () => ctx.act.ceasefire(i + 1),
             }, plural(i + 1, 'day'))))
             : el('p', { class: 'muted' }, `You\u2019ve had ${CONFIG.ceasefire.perFourWeeks} ceasefires in the last four weeks. More soon.`)]),
-    el('section', { class: 'card', 'aria-label': 'Settings' },
-      el('h2', { class: 'display section-title' }, 'Settings'),
+    prizesCard(ctx),
+    el('section', { class: 'card', 'aria-label': 'Squad rules' },
+      el('h2', { class: 'display section-title' }, 'Squad rules'),
+      el('p', { class: 'muted', style: 'font-size:var(--fs-sm)' }, 'One setting for the whole squad. Anyone can change it, and everyone gets told who did.'),
+      toggle('Proof photos', `Finished missions need a thumbs-up from ${state.approvalsNeeded === 1 ? 'the other player' : state.approvalsNeeded > 1 ? `${state.approvalsNeeded} other players` : 'the squad (once someone joins)'}. Points land straight away. Photos are deleted once approved.`, state.verification, (on) => ctx.act.verification(on)),
+      state.verificationBy && el('p', { class: 'muted', style: 'font-size:var(--fs-sm)' },
+        `Turned ${state.verification ? 'on' : 'off'} by ${nameOf(state, state.verificationBy)} ${timeAgo(state.verificationAt, state.now)}.`)),
+    el('section', { class: 'card', 'aria-label': 'Your settings' },
+      el('h2', { class: 'display section-title' }, 'Just for you'),
       el('form', { class: 'row', onSubmit: (e) => { e.preventDefault(); ctx.act.rename(); } },
         el('label', { for: 'my-name', class: 'visually-hidden' }, 'Your name'),
         el('input', { id: 'my-name', class: 'input', style: 'flex:1;min-width:0', value: ui.nameDraft ?? me.name, maxlength: String(CONFIG.household.nameMaxLength), onInput: (e) => { ui.nameDraft = e.target.value; } }),
         el('button', { class: 'btn', type: 'submit' }, 'Rename')),
       toggle('Sounds', 'Bleeps and fanfares', prefs.sound, (on) => { prefs.sound = on; ctx.rerender(); }),
       toggle('Vibration', 'A little buzz on phones that support it', prefs.haptics, (on) => { prefs.haptics = on; ctx.rerender(); }),
-      toggle('Notifications', `Rival moves and favours, at most ${CONFIG.notifications.maxPerDay} a day, while the app is open in a tab`, ctx.notify.enabled, (on) => ctx.act.notifications(on)),
-      toggle('Proof photos', 'Finished missions need a thumbs-up from the squad. Photos are deleted once approved.', state.verification, (on) => ctx.act.verification(on))),
+      toggle('Notifications', `Rival moves and favours, at most ${CONFIG.notifications.maxPerDay} a day, while the app is open in a tab`, ctx.notify.enabled, (on) => ctx.act.notifications(on))),
     el('div', { class: 'btn-row' },
       el('button', { class: 'btn btn--ghost', type: 'button', onClick: () => ctx.act.replayTour() }, 'Show me around again'),
       el('button', { class: 'btn btn--ghost', type: 'button', onClick: () => ctx.go.sheet({ type: 'credits' }) }, 'Credits')),
     ctx.demoNote);
+}
+
+const PRIZE_IDEAS = ['Picks Friday\u2019s takeaway', 'Gets the comfy spot on the couch', 'Chooses the movie', 'A Saturday sleep-in'];
+
+function prizesCard(ctx) {
+  const { state, ui } = ctx;
+  const full = state.prizes.length >= CONFIG.prizes.max;
+  const ideas = PRIZE_IDEAS.filter(i => !state.prizes.some(p => p.text === i));
+  return el('section', { class: 'card', 'aria-label': 'Winner\u2019s prizes', 'data-tour': 'prizes' },
+    el('h2', { class: 'display section-title' }, 'Winner\u2019s prizes'),
+    el('p', { class: 'muted', style: 'font-size:var(--fs-sm)' }, state.members.length > 1
+      ? 'The week\u2019s winner gets a pass plus everything here. For the whole squad: anyone can add or remove one.'
+      : 'Beat last week\u2019s you and you get a pass plus everything here. Treat yourself.'),
+    state.prizes.length > 0 && el('ul', { class: 'list' }, state.prizes.map(p => el('li', { class: 'prize-row' },
+      el('span', { class: 'prize-text' }, p.text, el('span', { class: 'muted', style: 'font-size:var(--fs-xs)' }, ` \u00b7 added by ${nameOf(state, p.by)}`)),
+      el('button', { class: 'btn btn--ghost btn--icon', type: 'button', 'aria-label': `Remove prize: ${p.text}`, onClick: () => ctx.act.removePrize(p) }, icon('close', 20))))),
+    full
+      ? el('p', { class: 'muted', style: 'font-size:var(--fs-sm)' }, `That\u2019s the most (${CONFIG.prizes.max}). Remove one to add another.`)
+      : [
+        el('form', { class: 'row', onSubmit: (e) => { e.preventDefault(); ctx.act.addPrize(); } },
+          el('label', { for: 'prize-new', class: 'visually-hidden' }, 'New prize'),
+          el('input', { id: 'prize-new', class: 'input', style: 'flex:1;min-width:0', value: ui.prizeDraft, maxlength: String(CONFIG.prizes.textMaxLength), placeholder: 'e.g. Picks the takeaway', onInput: (e) => { ui.prizeDraft = e.target.value; } }),
+          el('button', { class: 'btn btn--sun', type: 'submit' }, icon('plus', 20), 'Add')),
+        ui.prizeError && el('p', { class: 'form-error', role: 'alert' }, ui.prizeError),
+        ideas.length > 0 && el('div', { class: 'chips', 'aria-label': 'Prize ideas' }, ideas.map(idea => el('button', {
+          type: 'button', class: 'chip chip--pick', onClick: () => { ui.prizeDraft = idea; ctx.rerender(); },
+        }, idea)))]);
 }
 
 function toggle(title, note, on, change) {

@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-17: Custom prizes, clearer squad settings, simpler start
+
+- **Custom prizes for the week's winner** (Squad → Winner's prizes): add up to 5, on top of the pass. Anyone can add or remove one, and the squad gets a heads-up when someone adds one. HQ shows what's up for grabs. The list is locked in when the week is won, and the winner ticks each prize off ("Had it").
+- **Proof photos are clearly squad-wide.** They now sit under "Squad rules", separate from your own settings ("Just for you"). The setting shows who last changed it, and everyone gets a heads-up when it changes. Switching it off waves through missions still waiting for a thumbs-up; a challenge already under way still gets its vote.
+- **Welcome screen:** one main button ("Start a squad") plus a "Got an invite code?" link, instead of a toggle and a second button.
+- Idea chips are now full-size touch targets.
+- Tests: 48 unit and game tests, and the emulator test now covers prizes and switching proof photos off.
+
+**For you to decide:** should changing proof photos need agreement from the squad (for example, a vote) rather than any one player?
+
 ## 2026-12-17: The full game, on Firebase
 
 **Changed the reward system.** Seasons, treaties, debts, wallets, the shop, power-ups and loot crates are gone. Pricing and the paywall are parked (everything is free; the 8-player cap stays).

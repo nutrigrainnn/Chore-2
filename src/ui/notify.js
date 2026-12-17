@@ -41,6 +41,15 @@ export function createNotifier() {
         if (p.status === 'open' && f.status === 'taken') { const t = `${name(f.takenBy)} is doing your favour: ${f.title}`; toast(t); api.send(t); }
         if (p.status === 'taken' && f.status === 'done') { const t = `${name(f.takenBy)} did your favour. Time to pay up!`; toast(t); api.send(t); }
       }
+      // Squad-wide rule changes: tell everyone, so nobody's surprised.
+      if (prev.verification !== next.verification && next.verificationBy && next.verificationBy !== next.uid) {
+        toast(`${name(next.verificationBy)} turned proof photos ${next.verification ? 'on' : 'off'} for the squad.`);
+      }
+      const prizeTexts = (s) => s.prizes.map(p => p.text).join('|');
+      if (prizeTexts(prev) !== prizeTexts(next)) {
+        const added = next.prizes.find(p => !prev.prizes.some(q => q.id === p.id));
+        if (added && added.by !== next.uid) toast(`New prize for the week\u2019s winner: ${added.text}`);
+      }
       const needs = (s) => s.missions.filter(m => m.status === 'pending' && m.completedBy !== s.uid && !m.proof.approvals.includes(s.uid)).length;
       if (needs(next) > needs(prev)) api.send('A finished mission needs your thumbs-up.');
     },

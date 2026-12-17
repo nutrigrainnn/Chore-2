@@ -53,6 +53,7 @@ If the rewards aren't genuinely wanted, users quit. **Badges and confetti alone 
 - Whoever scores the most points in a week wins a pass for the following week. Draws share the win. Nobody wins a week with no points.
 - A pass hands one of your claimed or assigned chores back to the open board. Whoever does it gets a small bonus.
 - Passes are only valid the week after they're won. The number of passes per win is in config.
+- **Custom prizes:** the squad can add up to 5 of its own prizes for the week's winner ("Picks the takeaway"), on top of the pass. Anyone can add or remove one. The list is locked in when the week is won, and the winner ticks each one off once they've had it.
 - **Solo players** win a pass by beating last week's score ("beat last week's you").
 
 ### 2. Favours
@@ -73,7 +74,7 @@ Confetti, sounds and the sergeant's lines are feedback, never the main motivator
 - **Catch-up:** whoever is last (and far enough behind) earns ×1.5 points.
 - **Raids:** missions left open for a set number of hours can be raided by anyone for a bonus.
 - **Repeating chores:** come back every N days or weeks. With "take turns" on, they're assigned in rotation, skipping anyone on ceasefire. Missed rounds never pile up: unfinished steps quietly retire when the next round arrives.
-- **Verification** (optional, per household): finished missions wait for a thumbs-up from 2 other players (or everyone else, in a smaller household). Points land straight away. A photo can be attached and is deleted once approved. Each player can challenge one claim per week; the household votes and a tie goes to the player who did the chore.
+- **Verification** (optional, one setting for the whole household; anyone can change it and the squad is told who did; switching it off waves through anything still waiting): finished missions wait for a thumbs-up from 2 other players (or everyone else, in a smaller household). Points land straight away. A photo can be attached and is deleted once approved. Each player can challenge one claim per week; the household votes and a tie goes to the player who did the chore.
 - **Ceasefire:** any player can call a ceasefire (1–3 days) when they're sick, travelling or overwhelmed. Their assigned chores go back to the squad and rotation skips them. Limited per four weeks.
 - **Solo mode:** a single player battles their own previous week.
 
@@ -143,11 +144,11 @@ The app must not look like a default template.
 
 - **users/{uid}:** householdId
 - **codes/{code}:** householdId (invite codes)
-- **households/{id}:** name, code, createdBy, memberIds, members (name, colour, ceasefireUntil, ceasefires, challenges), settings (verification), tourDone
+- **households/{id}:** name, code, createdBy, memberIds, members (name, colour, ceasefireUntil, ceasefires, challenges), settings (verification, verificationBy, verificationAt, prizes), tourDone
 - **…/chores/{id}:** title, steps, repeating, repeat (every, unit), rotate, lastAssignee, nextDue, paused, createdBy
 - **…/missions/{id}:** choreId, choreTitle, title, order, effort, dread, status (open, claimed, pending, disputed, done, retired), claimedBy, assigned, raided, passedBy, completedBy, completedAt, earned, doneWeek, active, proof, challenge
 - **…/ledger/{id}:** append-only points entries (uid, points, parts, type, missionId, weekKey, at, by). The single source of truth for scores.
-- **…/passes/{wonWeek_uid}:** uid, wonWeek, validWeek, usedOn
+- **…/passes/{wonWeek_uid}:** uid, wonWeek, validWeek, usedOn, prizes, collected
 - **…/favours/{id}:** from, title, offer, status, takenBy
 - **…/proofs/{missionId}:** compressed photo, deleted once approved
 

@@ -174,6 +174,9 @@ export class Game {
       myPasses: raw.passes.filter(p => p.uid === this.uid && !p.usedOn),
       passes: raw.passes,
       verification: Boolean(h.settings?.verification),
+      verificationBy: h.settings?.verificationBy ?? null,
+      verificationAt: h.settings?.verificationAt ?? null,
+      prizes: h.settings?.prizes ?? [],
       approvalsNeeded: approvalsNeeded(memberIds.length),
       lastWeek: { key: lastKey, totals: lastTotals, winners: weekWinners(lastTotals, beforeTotals) },
       tourDone: Boolean(h.tourDone?.[this.uid]),
@@ -381,7 +384,9 @@ export class Game {
       const pid = `${last}_${uid}`;
       await this.db.transaction(async (tx) => {
         if (await tx.get(this.H(`passes/${pid}`))) return;
-        tx.set(this.H(`passes/${pid}`), { uid, wonWeek: last, validWeek: wk, usedOn: null, usedAt: null, count: CONFIG.pass.perWin });
+        // The squad's custom prizes at the moment the week is settled.
+        const prizes = (h.settings?.prizes ?? []).map(p => p.text);
+        tx.set(this.H(`passes/${pid}`), { uid, wonWeek: last, validWeek: wk, usedOn: null, usedAt: null, count: CONFIG.pass.perWin, prizes, collected: [] });
       });
     }
     return winners;
@@ -400,6 +405,41 @@ export class Game {
       if (!m || m.status !== 'claimed' || m.claimedBy !== uid) throw new GameError('not-yours', 'You can only pass on your own chores.');
       tx.update(this.H(`passes/${pid}`), { usedOn: mid, usedAt: now });
       tx.update(this.H(`missions/${mid}`), { status: 'open', claimedBy: null, assigned: false, passedBy: uid, openedAt: now, raided: false });
+    });
+    return true;
+  }
+
+  /* ---------------- custom prizes ---------------- */
+
+  /** Add a prize the week's winner gets on top of the pass. Anyone in the squad can. */
+  async addPrize(text) {
+    const t = cleanText(text, CONFIG.prizes.textMaxLength);
+    if (!t) throw new GameError('empty', 'Name the prize first.');
+    await this.db.transaction(async (tx) => {
+      const h = await tx.get(this.H());
+      const prizes = h.settings?.prizes ?? [];
+      if (prizes.length >= CONFIG.prizes.max) throw new GameError('limit', `That\u2019s the most prizes (${CONFIG.prizes.max}). Remove one first.`);
+      if (prizes.some(p => p.text.toLowerCase() === t.toLowerCase())) throw new GameError('dupe', 'That prize is already on the list.');
+      tx.update(this.H(), { 'settings.prizes': [...prizes, { id: this.db.newId(), text: t, by: this.uid, at: this.now() }] });
+    });
+    return true;
+  }
+
+  async removePrize(id) {
+    await this.db.transaction(async (tx) => {
+      const h = await tx.get(this.H());
+      tx.update(this.H(), { 'settings.prizes': (h.settings?.prizes ?? []).filter(p => p.id !== id) });
+    });
+    return true;
+  }
+
+  /** The winner ticks off a prize once they've had it. */
+  async collectPrize(pid, index) {
+    await this.db.transaction(async (tx) => {
+      const p = await tx.get(this.H(`passes/${pid}`));
+      if (!p || p.uid !== this.uid) throw new GameError('not-yours', 'That prize isn\u2019t yours.');
+      if (!p.prizes?.[index] || p.collected?.includes(index)) return;
+      tx.update(this.H(`passes/${pid}`), { collected: [...(p.collected ?? []), index] });
     });
     return true;
   }
@@ -452,8 +492,25 @@ export class Game {
 
   /* ---------------- verification ---------------- */
 
+  /**
+   * Proof photos are one setting for the whole squad. Whoever changes it is
+   * recorded so everyone can see. Turning it off waves through anything still
+   * waiting for a thumbs-up (challenges already under way still get their vote).
+   */
   async setVerification(on) {
-    await this.db.update(this.H(), { 'settings.verification': Boolean(on) });
+    const now = this.now();
+    await this.db.update(this.H(), { 'settings.verification': Boolean(on), 'settings.verificationBy': this.uid, 'settings.verificationAt': now });
+    if (on) return true;
+    const pending = await this.db.query(this.H('missions'), [['status', '==', 'pending']]);
+    for (const { id } of pending) {
+      await this.db.transaction(async (tx) => {
+        const m = await tx.get(this.H(`missions/${id}`));
+        if (!m || m.status !== 'pending') return;
+        tx.update(this.H(`missions/${id}`), { status: 'done', active: false, 'proof.photo': false });
+        tx.delete(this.H(`proofs/${id}`));
+      });
+    }
+    return true;
   }
 
   async approve(mid) {

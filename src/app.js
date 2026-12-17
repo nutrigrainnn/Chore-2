@@ -25,6 +25,7 @@ const ui = {
   capture: '', listening: false,
   choreForm: { title: '', every: 1, unit: 'week', rotate: true, firstUp: null }, choreError: null,
   favourForm: { title: '', offer: '' }, favourError: null,
+  prizeDraft: '', prizeError: null,
   onboarding: { name: '', code: (params.get('join') ?? '').toUpperCase(), mode: params.get('join') ? 'join' : 'start', error: null, busy: false },
   tour: null, tourDismissed: false,
 };
@@ -222,6 +223,17 @@ const act = {
     const id = await run(() => game.askFavour(f));
     if (id) { f.title = ''; f.offer = ''; toast('Favour posted. The squad can see it.'); render(); }
   },
+  async addPrize() {
+    ui.prizeError = null;
+    if (!ui.prizeDraft.trim()) { ui.prizeError = 'Name the prize first.'; render(); return; }
+    feel('tap');
+    if (await run(() => game.addPrize(ui.prizeDraft))) { ui.prizeDraft = ''; toast('Prize added. Worth fighting for.'); render(); }
+  },
+  async removePrize(p) { feel('tap'); await run(() => game.removePrize(p.id)); },
+  async collectPrize(pass, i) {
+    feel('favour');
+    if (await run(() => game.collectPrize(pass.id, i))) toast('Enjoy the spoils.');
+  },
   async favour(f, action) {
     feel(action === 'settle' || action === 'done' ? 'favour' : 'tap');
     if (!(await run(async () => { await game.favour(f.id, action); return true; }))) return;
@@ -236,7 +248,10 @@ const act = {
     feel('tap');
     if (await run(async () => { await game.rename(ui.nameDraft); return true; })) { ui.nameDraft = null; toast('Name updated.'); }
   },
-  async verification(on) { feel('tap'); await run(() => game.setVerification(on)); },
+  async verification(on) {
+    feel('tap');
+    if (await run(() => game.setVerification(on))) toast(on ? 'Proof photos on for the whole squad.' : 'Proof photos off for the whole squad.');
+  },
   async notifications(on) { await notify.setEnabled(on); render(); },
   async shareInvite() {
     const link = `${location.origin}/?join=${state.household.code}`;

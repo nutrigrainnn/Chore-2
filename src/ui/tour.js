@@ -10,7 +10,7 @@ export const TOUR = [
   { tab: 'hq', target: '[data-tour="capture"]', title: 'Add a chore',
     body: 'Type or say anything, like \u201cclean the kitchen\u201d. It gets broken into bite-size missions anyone can grab.' },
   { tab: 'hq', target: null, title: 'The prize: a pass',
-    body: 'Win the week and you get a pass. Next week, use it to hand one of your chores back to the squad.' },
+    body: 'Win the week and you get a pass: next week, hand one of your chores back to the squad. Add your own prizes too, in Squad.' },
   { tab: 'chores', target: '[data-tour="repeat-form"]', title: 'Repeating chores',
     body: 'Bins, dishes, laundry: set them up once. They come back on schedule and can take turns around the squad.' },
   { tab: 'favours', target: '[data-tour="favour-form"]', title: 'Favours',
