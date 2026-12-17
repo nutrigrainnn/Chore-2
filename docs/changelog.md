@@ -14,7 +14,7 @@
 
 - Deployed to Railway (project `chore-warfare`, service `web`): https://web-production-4a6852f1.up.railway.app. Settings in `railway.json`.
 
-**For you to decide:** the backend for multi-device play (before phase 5). 
+**For you to decide:** the backend for multi-device play (before phase 5).
 
 ## 2026-12-17: Project start
 
