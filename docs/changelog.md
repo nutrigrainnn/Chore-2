@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-17: GitHub and auto-deploy
+
+- Code is on GitHub at https://github.com/nutrigrainnn/Chore-2 (public).
+- Railway's `web` service now deploys from that repo's `main` branch, so every push to `main` goes live.
+
 ## 2026-12-17: Toy army look and first deployable build
 
 - Picked the Toy army direction. Added design tokens (`src/styles/tokens.css`) with light and dark mode, and self-hosted Bungee and Lexend fonts (licences in `assets/fonts/`, listed in `CREDITS.md`).
@@ -9,7 +14,7 @@
 
 - Deployed to Railway (project `chore-warfare`, service `web`): https://web-production-4a6852f1.up.railway.app. Settings in `railway.json`.
 
-**For you to decide:** the backend for multi-device play (before phase 5). The code isn't on GitHub yet: connect GitHub and name a repo so it can be pushed and Railway can redeploy on every push.
+**For you to decide:** the backend for multi-device play (before phase 5). 
 
 ## 2026-12-17: Project start
 
