@@ -1,0 +1,10 @@
+{
+  "name": "Chore Warfare",
+  "short_name": "Chore Warfare",
+  "description": "Chore battles for ADHD households.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFF4DC",
+  "theme_color": "#FFF4DC",
+  "icons": [{ "src": "/assets/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

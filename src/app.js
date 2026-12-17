@@ -1,208 +1,360 @@
-// HQ preview. Sample data only, kept in memory: households, saving and the
-// real breakdown arrive in later phases (see docs/plan.md).
+// Chore Warfare: boots the data layer, keeps UI state, routes between tabs and
+// turns taps into game actions with instant feedback.
 import { CONFIG } from './config.js';
-import { missionPoints, missionsAway } from './core/points.js';
+import { firebaseConfig } from './firebase-config.js';
+import { createMemoryStore } from './data/memory-db.js';
+import { createFirebaseDb } from './data/firebase-db.js';
+import { Game, GameError } from './data/game.js';
+import { el, icon } from './ui/dom.js';
+import { feel, toast, floatPoints, confetti } from './ui/feedback.js';
+import { hqScreen, choresScreen, favoursScreen, squadScreen, missionSheet, creditsSheet } from './ui/screens.js';
+import { onboardingScreen } from './ui/onboarding.js';
+import { tourOverlay, TOUR } from './ui/tour.js';
+import { createNotifier } from './ui/notify.js';
+import { doneLine, clearedLine } from './ui/sarge.js';
+import { displayPoints } from './core/points.js';
 
-const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const params = new URLSearchParams(location.search);
+const TABS = ['hq', 'chores', 'favours', 'squad'];
+const root = document.getElementById('root');
+const notify = createNotifier();
 
-const state = {
-  season: 12,
-  daysLeft: 3,
-  me: 'you',
-  players: [
-    { id: 'you', name: 'You', score: 38, colour: 'var(--c-sky)' },
-    { id: 'sam', name: 'Sam', score: 42, colour: 'var(--c-tomato)' },
-    { id: 'jo',  name: 'Jo',  score: 21, colour: 'var(--c-grass)', catchUp: true },
-  ],
-  wallet: 38,
-  wish: { title: 'Order takeaway', price: 50 },
-  treaty: 'Losers cook Friday',
-  missions: [
-    { id: 1, title: 'Clear the bench',      effort: 'S', dread: 2, status: 'claimed', by: 'you' },
-    { id: 2, title: 'Load the dishwasher',  effort: 'M', dread: 2, status: 'open' },
-    { id: 3, title: 'Scoop the litter box', effort: 'L', dread: 3, status: 'open', idleHours: 26 },
-  ],
+const ui = {
+  tab: TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'hq',
+  sheet: null, justDone: null, photos: {}, confirmDelete: null, nameDraft: null,
+  capture: '', listening: false,
+  choreForm: { title: '', every: 1, unit: 'week', rotate: true, firstUp: null }, choreError: null,
+  favourForm: { title: '', offer: '' }, favourError: null,
+  onboarding: { name: '', code: (params.get('join') ?? '').toUpperCase(), mode: params.get('join') ? 'join' : 'start', error: null, busy: false },
+  tour: null, tourDismissed: false,
 };
-let nextId = 4;
+let state = null;
+let game = null;
+let unwatch = null;
 
-const EFFORT_NAME = { S: 'Small', M: 'Medium', L: 'Large' };
-const TOKEN_COLOUR = { 1: 'var(--c-sky)', 2: 'var(--c-sun)', 3: 'var(--c-tomato)' };
+/* ---------------- data ---------------- */
 
-/* ---------- tiny DOM helper (text is always set as text, never HTML) ---------- */
-function el(tag, attrs = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v === undefined || v === null || v === false) continue;
-    if (k === 'class') node.className = v;
-    else if (k === 'style') node.style.cssText = v;
-    else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
-    else node.setAttribute(k, v);
+async function makeDb() {
+  if (params.has('emulator')) {
+    const sdk = await import('./vendor/firebase.js');
+    return createFirebaseDb(sdk, { apiKey: 'demo-key', projectId: 'demo-chore-warfare', authDomain: 'localhost' },
+      { emulator: { host: location.hostname, firestorePort: 8085, authPort: 9099 } });
   }
-  for (const c of children.flat()) {
-    if (c === null || c === undefined || c === false) continue;
-    node.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  if (firebaseConfig && !params.has('demo')) {
+    const sdk = await import('./vendor/firebase.js');
+    return createFirebaseDb(sdk, firebaseConfig);
   }
-  return node;
+  let uid = localStorage.getItem('cw.demoUid');
+  if (!uid) { uid = `demo-${Math.random().toString(36).slice(2, 10)}`; localStorage.setItem('cw.demoUid', uid); }
+  return createMemoryStore({ persistKey: 'cw.demo', storage: localStorage }).as(uid);
 }
 
-function ordinal(n) { return ['1st', '2nd', '3rd'][n - 1] ?? `${n}th`; }
-
-function isRaidable(m) {
-  return m.status === 'open' && (m.idleHours ?? 0) >= CONFIG.points.raidAfterHours;
-}
-function pointsFor(m) {
-  return missionPoints(m.effort, m.dread) + (isRaidable(m) ? CONFIG.points.raidBonus : 0);
+function friendly(e) {
+  if (e instanceof GameError) return e.message;
+  if (e?.code === 'unavailable') return 'You\u2019re offline. It\u2019ll sync when you\u2019re back.';
+  if (e?.code === 'permission-denied') return 'HQ said no to that. Reload and try again?';
+  return 'That didn\u2019t work. Try again?';
 }
 
-/* ---------- sergeant lines: teasing, never shaming ---------- */
-function sargeLine() {
-  const ranked = [...state.players].sort((a, b) => b.score - a.score);
-  const leader = ranked[0];
-  if (leader.id === state.me) return 'Sarge: You hold the lead. Don\u2019t get comfy.';
-  return `Sarge: ${leader.name} has the lead. Your move, soldier.`;
-}
-
-/* ---------- render ---------- */
-function renderScoreboard() {
-  const ranked = [...state.players].sort((a, b) => b.score - a.score);
-  const rank = new Map(ranked.map((p, i) => [p.id, i + 1]));
-  const top = Math.max(1, ...state.players.map(p => p.score));
-  return el('section', { class: 'panel scoreboard', 'aria-labelledby': 'sb-title' },
-    el('h2', { id: 'sb-title', class: 'visually-hidden' }, 'Squad standings'),
-    el('ol', { class: 'bars' },
-      state.players.map(p => el('li', { class: 'bar-col' },
-        el('span', { class: 'bar-score' }, p.score),
-        el('div', { class: 'bar', 'aria-hidden': 'true', style: `height:${Math.round(p.score / top * 90)}px;background:${p.colour}` }),
-        el('span', { class: 'bar-name' }, `${p.name} \u00b7 ${ordinal(rank.get(p.id))}`),
-        p.catchUp ? el('span', { class: 'mission-meta' }, `\u00d7${CONFIG.points.lastPlaceMultiplier} catch-up`) : null,
-      )),
-    ),
-    el('p', { class: 'sarge', 'aria-live': 'polite' }, sargeLine()),
-  );
-}
-
-function renderWishlist() {
-  const pct = Math.min(100, Math.round(state.wallet / state.wish.price * 100));
-  const away = missionsAway(state.wallet, state.wish.price, 4);
-  return el('section', { class: 'wishlist', 'aria-label': 'Wishlist' },
-    el('div', { class: 'wishlist-icon', 'aria-hidden': 'true' }, bagIcon()),
-    el('div', { class: 'wishlist-body' },
-      el('div', { class: 'wishlist-top' },
-        el('span', {}, state.wish.title),
-        el('span', {}, `${state.wallet}/${state.wish.price}`)),
-      el('div', { class: 'meter', role: 'progressbar', 'aria-label': `War chest toward ${state.wish.title}`,
-        'aria-valuemin': '0', 'aria-valuemax': String(state.wish.price), 'aria-valuenow': String(state.wallet) },
-        el('div', { class: 'meter-fill', style: `width:${pct}%` })),
-      el('span', { class: 'wishlist-note' },
-        away === 0 ? 'You can afford this now!' : `About ${away} mission${away === 1 ? '' : 's'} away`),
-    ),
-  );
-}
-
-function dreadText(d) {
-  return el('span', {},
-    el('span', { 'aria-hidden': 'true' }, '\u25cf'.repeat(d)),
-    el('span', { class: 'visually-hidden' }, `${d} of 3`));
-}
-
-function renderMission(m) {
-  const raid = isRaidable(m);
-  const pts = pointsFor(m);
-  let action;
-  if (m.status === 'done') {
-    action = el('span', { class: `done-badge${m.justDone ? ' pop' : ''}` }, `+${m.earned}!`);
-  } else if (m.status === 'claimed' && m.by === state.me) {
-    action = el('button', { class: 'btn btn--go', type: 'button', onclick: () => complete(m.id) }, 'Done');
-  } else if (raid) {
-    action = el('button', { class: 'btn btn--raid', type: 'button', onclick: () => claim(m.id) }, 'Raid');
-  } else {
-    action = el('button', { class: 'btn', type: 'button', onclick: () => claim(m.id) }, 'Claim');
+async function run(fn, { sound = true } = {}) {
+  try { return await fn(); } catch (e) {
+    console.error(e);
+    if (sound) feel('oops');
+    toast(friendly(e));
+    return undefined;
   }
-  const who = m.status === 'done' ? 'done' : m.status === 'claimed' ? 'yours' : raid ? `raid +${CONFIG.points.raidBonus}` : 'open';
-  return el('li', { class: `mission${raid ? ' mission--raid' : ''}${m.status === 'done' ? ' mission--done' : ''}` },
-    el('div', { class: 'token', style: `background:${TOKEN_COLOUR[m.dread]}`, 'aria-label': `${pts} points`, role: 'img' }, pts),
-    el('div', { class: 'mission-body' },
-      el('span', { class: 'mission-title' }, m.title),
-      el('span', { class: 'mission-meta' }, `${EFFORT_NAME[m.effort]} \u00b7 dread `, dreadText(m.dread), ` \u00b7 ${who}`)),
-    action,
-  );
+}
+
+function startWatching() {
+  unwatch?.();
+  unwatch = game.watch((s) => {
+    const prev = state;
+    state = s;
+    if (!s.household) { state = null; render(); return; }
+    notify.check(prev, s);
+    if (!s.tourDone && ui.tour === null && !ui.tourDismissed) ui.tour = 0;
+    render();
+  }, (e) => { console.error(e); toast(friendly(e)); });
+  housekeeping();
+}
+
+let lastHousekeeping = 0;
+async function housekeeping() {
+  if (!game?.hid || Date.now() - lastHousekeeping < 60_000) return;
+  lastHousekeeping = Date.now();
+  await run(async () => {
+    const made = await game.ensureRepeats();
+    const winners = await game.settleWeek();
+    if (made) toast(`Repeating chores are back: ${made} new mission${made === 1 ? '' : 's'}.`);
+    return winners;
+  }, { sound: false });
+}
+setInterval(housekeeping, 5 * 60_000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) housekeeping(); });
+
+/* ---------------- actions ---------------- */
+
+const findMission = (id) => state?.missions.find(m => m.id === id);
+
+const act = {
+  async onboard() {
+    const o = ui.onboarding;
+    if (o.busy) return;
+    o.error = null;
+    if (!o.name.trim()) { o.error = 'Pick a name first.'; render(); return; }
+    o.busy = true; render();
+    try {
+      if (o.mode === 'join') await game.joinHousehold({ code: o.code, playerName: o.name });
+      else await game.createHousehold({ playerName: o.name });
+      feel('cleared');
+      history.replaceState(null, '', location.pathname + (params.has('demo') ? '?demo' : params.has('emulator') ? '?emulator' : '') + '#hq');
+      ui.tab = 'hq';
+      startWatching();
+    } catch (e) {
+      console.error(e);
+      o.error = friendly(e);
+      feel('oops');
+    } finally { o.busy = false; render(); }
+  },
+
+  async complete(m, from, { close = false } = {}) {
+    feel('done');
+    floatPoints(displayPoints(m, state.now), from);
+    ui.justDone = m.id;
+    if (close) ui.sheet = null;
+    render();
+    const r = await run(() => game.complete(m.id));
+    if (!r) return;
+    if (r.choreCleared) { confetti(); feel('cleared'); toast(`+${r.earned.total} \u00b7 ${clearedLine(Date.now())}`); }
+    else {
+      const extra = r.earned.parts.filter(p => p.type !== 'base').map(p => p.type).join(', ');
+      toast(`+${r.earned.total}${extra ? ` (${extra} bonus)` : ''} \u00b7 ${r.pending ? 'Waiting for a thumbs-up.' : doneLine(Date.now())}`, 1800);
+    }
+  },
+
+  async completeWithPhoto(m, file) {
+    if (!file) return;
+    feel('done');
+    ui.sheet = null; render();
+    const photo = await run(() => compressPhoto(file));
+    if (!photo) return;
+    const r = await run(() => game.complete(m.id, { photo }));
+    if (r) toast(`+${r.earned.total} \u00b7 Photo sent. Waiting for a thumbs-up.`);
+  },
+
+  async claim(m) { feel('claim'); ui.sheet = null; render(); await run(() => game.claim(m.id)); },
+  async unclaim(m) { feel('tap'); ui.sheet = null; render(); await run(() => game.unclaim(m.id)); },
+  async edit(m, patch) { feel('tap'); await run(() => game.editMission(m.id, patch)); },
+  async deleteMission(m) {
+    if (ui.confirmDelete !== m.id) { ui.confirmDelete = m.id; render(); return; }
+    ui.confirmDelete = null; ui.sheet = null; render();
+    await run(() => game.deleteMission(m.id));
+  },
+  async usePass(m) {
+    feel('pass'); ui.sheet = null; render();
+    if (await run(() => game.usePass(m.id))) toast('Pass used. That one\u2019s back on the board.');
+  },
+  async approve(m) { feel('done'); ui.sheet = null; render(); const done = await run(() => game.approve(m.id)); if (done) toast('Approved. Photo deleted.'); },
+  async challenge(m) {
+    feel('tap'); ui.sheet = null; render();
+    const r = await run(() => game.challenge(m.id));
+    if (r) toast(r === 'redo' ? 'Challenge upheld. It\u2019s back on the board.' : 'Challenge sent. The squad will vote.');
+  },
+  async vote(m, choice) {
+    feel('tap'); ui.sheet = null; render();
+    const r = await run(() => game.vote(m.id, choice));
+    if (r === 'redo') toast('The squad says redo. Points returned.');
+    else if (r === 'fair') toast('The squad says fair. Points stay.');
+    else if (r) toast('Vote counted.');
+  },
+  async loadPhoto(id) {
+    ui.photos[id] = null;
+    const data = await run(() => game.photo(id), { sound: false });
+    ui.photos[id] = data ?? null;
+    render();
+  },
+
+  async capture(text) {
+    const t = (text ?? ui.capture).trim();
+    if (!t) return;
+    feel('claim');
+    ui.capture = '';
+    render();
+    const r = await run(() => game.captureChore(t));
+    if (r) toast(r.steps > 1 ? `Broken into ${r.steps} missions. Go!` : 'Added. Tap a mission to set the dread.');
+  },
+  voice() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { toast('Voice isn\u2019t available in this browser. Type it instead.'); return; }
+    if (ui.listening) return;
+    const rec = new SR();
+    rec.lang = navigator.language || 'en-NZ';
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    ui.listening = true; feel('tap'); render();
+    rec.onresult = (e) => { const said = e.results[0][0].transcript; ui.capture = said; act.capture(said); };
+    rec.onerror = () => toast('Didn\u2019t catch that. Try again?');
+    rec.onend = () => { ui.listening = false; render(); };
+    rec.start();
+  },
+
+  async addRepeat() {
+    const f = ui.choreForm;
+    ui.choreError = null;
+    if (!f.title.trim()) { ui.choreError = 'What needs doing?'; render(); return; }
+    feel('claim');
+    const r = await run(() => game.captureChore(f.title, { repeat: { every: f.every, unit: f.unit }, rotate: f.rotate && state.members.length > 1, firstUp: f.firstUp ?? state.uid }));
+    if (r) { f.title = ''; toast(`On repeat. ${r.steps} mission${r.steps === 1 ? '' : 's'} added for this round.`); render(); }
+  },
+  async pauseRepeat(id, paused) { feel('tap'); await run(() => game.setChorePaused(id, paused)); },
+  async deleteRepeat(id) {
+    if (ui.confirmDelete !== id) { ui.confirmDelete = id; render(); return; }
+    ui.confirmDelete = null;
+    await run(() => game.deleteChore(id));
+  },
+
+  async askFavour() {
+    const f = ui.favourForm;
+    ui.favourError = null;
+    if (!f.title.trim()) { ui.favourError = 'What\u2019s the favour?'; render(); return; }
+    if (!f.offer.trim()) { ui.favourError = 'Offer something in return. It\u2019s only fair.'; render(); return; }
+    feel('favour');
+    const id = await run(() => game.askFavour(f));
+    if (id) { f.title = ''; f.offer = ''; toast('Favour posted. The squad can see it.'); render(); }
+  },
+  async favour(f, action) {
+    feel(action === 'settle' || action === 'done' ? 'favour' : 'tap');
+    if (!(await run(async () => { await game.favour(f.id, action); return true; }))) return;
+    if (action === 'take') toast('You\u2019re on it. Hit Done it when it\u2019s done.');
+    if (action === 'settle') toast('Square! Thanks for paying up.');
+  },
+
+  async ceasefire(days) { feel('pass'); if (await run(() => game.callCeasefire(days))) toast('Ceasefire called. Rest up, soldier.'); },
+  async endCeasefire() { feel('claim'); if (await run(async () => { await game.endCeasefire(); return true; })) toast('Welcome back.'); },
+  async rename() {
+    if (ui.nameDraft === null) return;
+    feel('tap');
+    if (await run(async () => { await game.rename(ui.nameDraft); return true; })) { ui.nameDraft = null; toast('Name updated.'); }
+  },
+  async verification(on) { feel('tap'); await run(() => game.setVerification(on)); },
+  async notifications(on) { await notify.setEnabled(on); render(); },
+  async shareInvite() {
+    const link = `${location.origin}/?join=${state.household.code}`;
+    const text = `Join my Chore Warfare squad! Code ${state.household.code}`;
+    feel('tap');
+    if (navigator.share) { try { await navigator.share({ title: 'Chore Warfare', text, url: link }); return; } catch { /* cancelled */ } }
+    try { await navigator.clipboard.writeText(`${text}: ${link}`); toast('Invite link copied.'); } catch { toast(`Your code is ${state.household.code}`); }
+  },
+
+  tourStep(n) { ui.tour = n; if (TOUR[n].tab !== ui.tab) setTab(TOUR[n].tab, false); render(); },
+  async endTour() {
+    ui.tour = null; ui.tourDismissed = true;
+    setTab('hq', false); render();
+    await run(() => game.markTourDone(), { sound: false });
+  },
+  replayTour() { ui.tourDismissed = false; act.tourStep(0); },
+};
+
+async function compressPhoto(file) {
+  const { photoMaxSide, photoMaxBytes } = CONFIG.verification;
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, photoMaxSide / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  for (let q = 0.7; q >= 0.25; q -= 0.15) {
+    const url = c.toDataURL('image/jpeg', q);
+    if (url.length * 0.75 <= photoMaxBytes) return url;
+  }
+  throw new GameError('photo-too-big', 'That photo is too big. Try another.');
+}
+
+/* ---------------- routing + render ---------------- */
+
+function setTab(tab, focus = true) {
+  ui.tab = tab;
+  ui.confirmDelete = null;
+  if (location.hash !== `#${tab}`) history.replaceState(null, '', `#${tab}`);
+  if (focus) { render(); window.scrollTo(0, 0); document.getElementById('main')?.focus({ preventScroll: true }); }
+}
+window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if (TABS.includes(t)) setTab(t); });
+
+const go = {
+  sheet(s) { ui.sheet = s; ui.confirmDelete = null; render(); if (s) requestAnimationFrame(() => document.querySelector('.sheet')?.focus()); },
+};
+
+function dock(ctx) {
+  const counts = {
+    hq: state.missions.filter(m => (m.status === 'pending' && m.completedBy !== state.uid && !m.proof.approvals.includes(state.uid))
+      || (m.status === 'disputed' && m.completedBy !== state.uid && !m.challenge.votes[state.uid])).length,
+    favours: state.favours.filter(f => (f.status === 'open' && f.from !== state.uid) || (f.status === 'done' && f.from === state.uid)).length,
+  };
+  const labels = { hq: 'HQ', chores: 'Chores', favours: 'Favours', squad: 'Squad' };
+  const icons = { hq: 'hq', chores: 'repeat', favours: 'favour', squad: 'squad' };
+  return el('div', { class: 'dock' },
+    ui.tab === 'hq' && el('form', { class: 'capture', 'data-tour': 'capture', 'aria-label': 'Add a chore', onSubmit: (e) => { e.preventDefault(); act.capture(); } },
+      el('label', { for: 'capture-input', class: 'visually-hidden' }, 'New chore'),
+      el('input', { id: 'capture-input', class: 'input', value: ui.capture, autocomplete: 'off', maxlength: String(CONFIG.missions.titleMaxLength),
+        placeholder: ui.listening ? 'Listening\u2026' : 'What needs doing?', onInput: (e) => { ui.capture = e.target.value; } }),
+      ui.capture.trim()
+        ? el('button', { class: 'btn btn--go', type: 'submit', 'aria-label': 'Add chore' }, icon('send'))
+        : el('button', { class: 'btn btn--sky', type: 'button', 'aria-label': 'Say a chore', 'aria-pressed': String(ui.listening), onClick: () => act.voice() }, icon('mic'))),
+    el('nav', { class: 'nav', 'aria-label': 'Main' }, TABS.map(t => el('a', {
+      href: `#${t}`, 'aria-current': ui.tab === t ? 'page' : null,
+    }, icon(icons[t], 26), labels[t], counts[t] ? el('span', { class: 'badge', 'aria-label': `${counts[t]} need you` }, counts[t]) : null))));
 }
 
 function render() {
-  const root = document.getElementById('hq');
-  root.replaceChildren(
-    el('header', { class: 'hq-header' },
-      el('h1', { class: 'display' }, 'HQ'),
-      el('div', { class: 'chips' },
-        el('span', { class: 'chip chip--sun' }, `Season ${state.season}`),
-        el('span', { class: 'chip' }, `${state.daysLeft} days left`))),
-    renderScoreboard(),
-    renderWishlist(),
-    el('section', { 'aria-labelledby': 'm-title', style: 'display:flex;flex-direction:column;gap:12px' },
-      el('h2', { id: 'm-title', class: 'display section-title' }, 'Missions'),
-      el('ul', { class: 'missions' }, state.missions.map(renderMission))),
-    el('div', { class: 'treaty' }, el('strong', {}, 'Treaty: '), state.treaty),
-    el('p', { class: 'preview-note' }, 'Preview build \u00b7 sample squad \u00b7 nothing is saved yet'),
-  );
-  state.missions.forEach(m => { m.justDone = false; });
-}
+  const active = document.activeElement;
+  const focusId = active?.id;
+  const sel = focusId && typeof active.selectionStart === 'number' ? [active.selectionStart, active.selectionEnd] : null;
 
-/* ---------- actions ---------- */
-function claim(id) {
-  const m = state.missions.find(x => x.id === id);
-  if (!m || m.status !== 'open') return;
-  m.status = 'claimed';
-  m.by = state.me;
-  render();
-}
+  const ctx = {
+    state, ui, game, act, go, notify, rerender: render,
+    get demoNote() { return game?.db.kind === 'memory' ? el('p', { class: 'demo-note' }, 'Demo mode: everything is saved on this device only.') : null; },
+  };
 
-function complete(id) {
-  const m = state.missions.find(x => x.id === id);
-  if (!m || m.status !== 'claimed') return;
-  const earned = pointsFor(m);
-  m.status = 'done';
-  m.earned = earned;
-  m.justDone = !reduceMotion.matches;
-  const me = state.players.find(p => p.id === state.me);
-  me.score += earned;
-  state.wallet += earned;
-  if (navigator.vibrate) navigator.vibrate(30);
-  render();
-}
-
-function capture(title) {
-  const clean = title.trim().slice(0, 80);
-  if (!clean) return;
-  // Phase 4 replaces this with the real breakdown into steps.
-  state.missions.unshift({ id: nextId++, title: clean, effort: 'S', dread: 1, status: 'claimed', by: state.me });
-  render();
-}
-
-/* ---------- icons (drawn for this project) ---------- */
-function svg(paths, size = 28) {
-  const ns = 'http://www.w3.org/2000/svg';
-  const s = document.createElementNS(ns, 'svg');
-  s.setAttribute('width', size); s.setAttribute('height', size);
-  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('fill', 'none');
-  s.setAttribute('stroke', 'currentColor'); s.setAttribute('stroke-width', '2.6');
-  s.setAttribute('stroke-linecap', 'round'); s.setAttribute('stroke-linejoin', 'round');
-  s.setAttribute('aria-hidden', 'true');
-  for (const d of paths) {
-    const p = document.createElementNS(ns, 'path');
-    p.setAttribute('d', d);
-    s.append(p);
+  const nodes = [];
+  if (!game) nodes.push(el('main', { id: 'main', class: 'app app--bare' }, el('p', {}, 'Loading\u2026')));
+  else if (!state) nodes.push(onboardingScreen(ctx));
+  else {
+    const screen = { hq: hqScreen, chores: choresScreen, favours: favoursScreen, squad: squadScreen }[ui.tab];
+    nodes.push(screen(ctx), dock(ctx));
+    if (ui.sheet) {
+      const inner = ui.sheet.type === 'credits' ? creditsSheet(ctx) : missionSheet(ctx, findMission(ui.sheet.id));
+      inner.tabIndex = -1;
+      nodes.push(el('div', {
+        class: 'scrim', onClick: (e) => { if (e.target === e.currentTarget) go.sheet(null); },
+        onKeydown: (e) => { if (e.key === 'Escape') go.sheet(null); },
+      }, inner));
+    }
+    if (ui.tour !== null && !ui.sheet) nodes.push(...tourOverlay(ctx, ui.tour));
   }
-  return s;
-}
-function bagIcon() { return svg(['M4 9h16l-2 11H6z', 'M9 9V6a3 3 0 0 1 6 0v3']); }
-export function micIcon() { return svg(['M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0z', 'M5 11a7 7 0 0 0 14 0', 'M12 18v3'], 24); }
+  root.replaceChildren(...nodes);
+  ui.justDone = null;
 
-/* ---------- boot ---------- */
-document.getElementById('capture-form').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const input = document.getElementById('capture-input');
-  capture(input.value);
-  input.value = '';
-});
-document.getElementById('mic').append(micIcon());
-render();
+  if (focusId && ui.tour === null) {
+    const again = document.getElementById(focusId);
+    if (again && again !== document.activeElement) {
+      again.focus({ preventScroll: true });
+      if (sel && typeof again.setSelectionRange === 'function') try { again.setSelectionRange(...sel); } catch { /* not a text field */ }
+    }
+  }
+}
+
+/* ---------------- boot ---------------- */
+
+(async function boot() {
+  render();
+  try {
+    const db = await makeDb();
+    game = new Game(db);
+    const hid = await game.init();
+    if (hid) startWatching(); else render();
+  } catch (e) {
+    console.error(e);
+    root.replaceChildren(el('main', { class: 'app app--bare' },
+      el('h1', { class: 'display' }, 'Chore Warfare'),
+      el('p', {}, 'Couldn\u2019t reach HQ. Check your connection and reload.')));
+  }
+})();

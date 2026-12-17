@@ -8,21 +8,16 @@
   <meta name="theme-color" content="#17150F" media="(prefers-color-scheme: dark)">
   <meta name="description" content="Chore battles for ADHD households.">
   <title>Chore Warfare</title>
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="assets/manifest.webmanifest">
   <link rel="preload" href="assets/fonts/bungee-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/lexend-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="src/styles/tokens.css">
   <link rel="stylesheet" href="src/styles/app.css">
   <script type="module" src="src/app.js"></script>
 </head>
 <body>
-  <main id="hq" class="app"></main>
-
-  <div class="capture">
-    <form id="capture-form">
-      <label for="capture-input" class="visually-hidden">New chore</label>
-      <input id="capture-input" name="chore" autocomplete="off" placeholder="What needs doing?" maxlength="80">
-      <button id="mic" class="btn btn--sky" type="button" aria-label="Capture by voice (coming soon)"></button>
-    </form>
-  </div>
-  <noscript><p class="preview-note">Chore Warfare needs JavaScript turned on.</p></noscript>
+  <div id="root"></div>
+  <noscript><p class="demo-note">Chore Warfare needs JavaScript turned on.</p></noscript>
 </body>
 </html>

@@ -45,6 +45,10 @@
   --c-tomato-soft: #FFE3D9;
   --c-sun: #F5B700;
   --c-grass: #5DB35F;
+  --c-teal: #3BB3A8;
+  --c-pink: #F28DB2;
+  --c-orange: #F39237;
+  --c-lilac: #A893EE;
 
   /* Roles (light) */
   --bg: var(--c-cream);
@@ -55,6 +59,8 @@
   --on-colour: var(--c-ink);   /* text on any coloured block */
   --focus: #2F6DB5;
   --danger-soft: var(--c-tomato-soft);
+  --muted: #5A554C;            /* secondary text, 6.6:1 on cream */
+  --scrim: rgba(28, 26, 23, 0.55);
 
   /* Type */
   --font-display: 'Bungee', 'Arial Black', sans-serif;
@@ -99,5 +105,7 @@
     --shadow-ink: #000000;
     --danger-soft: #4A2418;
     --focus: #8DBEF2;
+    --muted: #CFC6B3;
+    --scrim: rgba(0, 0, 0, 0.7);
   }
 }
