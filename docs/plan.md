@@ -6,7 +6,8 @@
 - **Firebase** for multi-device play: Cloud Firestore and anonymous Auth. The SDK is bundled once into `src/vendor/firebase.js` (`npm run vendor`), so the page loads nothing from Google's CDN.
 - **Demo mode:** while `src/firebase-config.js` is `null`, or with `?demo` in the URL, the app runs on one device with data saved in the browser. Handy for trying things out.
 - **All tuning constants** in `src/config.js`.
-- **Game rules as pure functions** in `src/core/` (time, points, scores, breakdown, rules), tested with `node --test`.
+- **Game rules as pure functions** in `src/core/` (time, points, scores, chore guesses, rules), tested with `node --test`.
+- **Server** (`server.js`, `server/`): serves the app, passes Google sign-in pages through from Firebase, and sends Web Push notifications. No dependencies.
 - **One game service** (`src/data/game.js`) talks to a small database interface. Tests run it against an in-memory store and, with the emulator, against real Firestore.
 - **Security rules** in `firestore.rules`, tested against the Firestore emulator (`npm run test:rules`).
 
@@ -17,13 +18,14 @@
 | 1 | Plan and art direction (Toy army) | Done |
 | 2 | Tokens and core components | Done |
 | 3 | Households and invites (code or link), 8-player cap | Done |
-| 4 | Missions board: capture, template breakdown, claim, complete, instant feedback | Done |
+| 4 | Missions board: capture, claim, complete, instant feedback | Done |
 | 5 | Weekly scoreboard and the winner's pass | Done |
 | 6 | Repeating chores with rotation | Done |
 | 7 | Favours | Done |
 | 8 | Raids, catch-up, ceasefire, optional verification with proof photos | Done |
 | 9 | Notifications, sounds, haptics, intro tour | Done |
 | 10 | Credits, accessibility pass, tests | Done |
+| 11 | Google sign-in and push notifications when closed | Done (Google sign-in needs the console steps below) |
 
 ## How the rewards work now
 
@@ -37,19 +39,32 @@
 - A finished mission waits for a thumbs-up from 2 other players (every other player if there are fewer than 2). Points land straight away.
 - The photo is deleted once approved. Each player can challenge one claim a week; the household votes and a tie goes to the player who did the chore. A "redo" verdict takes the points back and reopens the mission.
 
-## Setting up Firebase (one-off, needs you)
+## Firebase (done)
 
-1. Create a project at console.firebase.google.com (the free Spark plan is enough).
-2. **Build → Authentication → Sign-in method:** enable **Anonymous**.
-3. **Build → Firestore Database:** create a database (production mode; any region, `australia-southeast1` is closest).
-4. **Firestore → Rules:** paste in `firestore.rules` and publish.
-5. **Project settings → Your apps → Web app:** register an app and copy the `firebaseConfig` object.
-6. **Authentication → Settings → Authorized domains:** add `web-production-4a6852f1.up.railway.app`.
-7. Put the config in `src/firebase-config.js` (these values are public by design; the rules are what protect the data) and push.
+Project `chore-eb886`: Firestore (Standard, `(default)`), Anonymous sign-in, rules from `firestore.rules`. If the rules change, paste `firestore.rules` into Firestore → Rules again and publish.
+
+## Setting up Google sign-in (one-off, needs you)
+
+0. **Firestore → Rules:** paste in the latest `firestore.rules` and publish (it now allows each player's push subscription). Notifications can't be switched on until this is done.
+1. **Firebase console → Authentication → Sign-in method → Add new provider → Google:** enable it, pick a support email, save.
+2. **Authentication → Settings → Authorized domains:** make sure `web-production-4a6852f1.up.railway.app` is listed.
+3. **Google Cloud console** (console.cloud.google.com, same project) **→ APIs & Services → Credentials → OAuth 2.0 Client IDs → "Web client (auto created by Google Service)"**:
+   - Authorized JavaScript origins: add `https://web-production-4a6852f1.up.railway.app`
+   - Authorized redirect URIs: add `https://web-production-4a6852f1.up.railway.app/__/auth/handler`
+   - Save. It can take a few minutes to apply.
+
+Why step 3: sign-in pages are served through our own address, so it works in home-screen apps and in browsers that block cross-site storage (Safari, Firefox, newer Chrome). If you add a custom domain later, repeat steps 2 and 3 for it.
+
+## Push notifications
+
+- Sent by the Railway server with standard Web Push. Keys: Railway variables `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (already set). Changing the keys makes every device turn notifications on again.
+- Events: someone takes the lead, a favour is posted / taken / done, a finished mission needs a thumbs-up, you won the week. At most 2 a day per player (`CONFIG.notifications.maxPerDay`).
+- iPhone: only after Add to Home Screen (iOS 16.4+), then turn them on inside the home-screen app.
+- The daily cap and "already announced" memory live in the server's memory, so a redeploy resets them.
 
 ## Next steps
 
-1. Connect Firebase (above) and play a real week with your household.
+1. Do the Google sign-in steps and re-publish the rules (above), then play a real week with your household.
 2. Tune numbers in `src/config.js` after that first week.
-3. Decide the open questions in `CLAUDE.md`: native apps, real push notifications (Blaze plan), AI breakdown (needs a server), account recovery (Google or email sign-in).
+3. Decide the open questions in `CLAUDE.md`: native apps, and whether proof-photo changes need the squad's agreement.
 4. Offline support beyond Firestore's cache (a service worker for the app shell).

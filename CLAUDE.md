@@ -24,23 +24,22 @@ Chore Warfare is a playful, competitive chore game for people with ADHD and the 
 ADHD users drop apps when setup takes too long, the novelty wears off after 2–3 weeks, rewards feel fake, notifications nag, or missing a day makes them feel ashamed. Every feature has to work against those failure points.
 
 - **First win in under 60 seconds.** A new user can create or join a household and complete one mission within a minute. No long onboarding questionnaires. Use sensible defaults for everything and let people customize later.
-- **Instant feedback.** Every completed step gets immediate, satisfying feedback: an animation, a sound, a haptic and points ticking up. The tap should respond in under 100 ms.
+- **Instant feedback.** Every completed mission gets immediate, satisfying feedback: an animation, a sound, a haptic and points ticking up. The tap should respond in under 100 ms.
 - **No shame.** Missed days never wipe progress. Use streak shields and a "ceasefire" mode for sick or overwhelmed days. The copy never scolds.
 - **Novelty on a schedule.** A fresh scoreboard every Monday, a new pass to win, raids and favours keep the game changing before boredom sets in.
-- **Fewer, better notifications.** Default to at most 1–2 a day. Make them playful and about rivals' moves ("Sam just took the lead"), never guilt trips. Let users tune them easily.
+- **Fewer, better notifications.** Default to at most 1–2 a day. Make them playful and about rivals' moves ("Sam just took the lead"), never guilt trips. Let users tune them easily. They arrive even when the app is closed (web push; on iPhone, after Add to Home Screen).
 - **One tap wherever possible.** Capture a chore by voice or a single text field. Use big touch targets.
 
 ---
 
 ## Core game loop
 
-1. **Capture** a chore ("clean the kitchen") by text or voice.
-2. **Break it down.** A template breakdown turns it into micro-steps ("clear the bench", "load the dishwasher" and so on). Each step is a **mission**. (AI breakdown later, once there's a server to hold the key.)
-3. **Score.** Each mission gets points based on effort and dread (see the points economy below).
-4. **Claim and complete.** Players tap Done on any open mission (claim and finish in one tap), or claim it for later. Missions left open too long can be raided for a bonus.
-5. **Compete.** Points feed a live weekly scoreboard. Scores reset every Monday.
-6. **Win the week, skip a chore.** The week's winner gets a **pass**: next week they can hand one of their own chores back to the open board.
-7. **Repeat.** Repeating chores come back on schedule and can rotate through the squad.
+1. **Capture** a chore ("clean the kitchen") by text or voice. Each chore is one **mission** (no breaking into steps).
+2. **Score.** Effort and dread are guessed from the words and can be tweaked; points come from them (see the points economy below).
+3. **Claim and complete.** Players tap Done on any open mission (claim and finish in one tap), or claim it for later. Missions left open too long can be raided for a bonus.
+4. **Compete.** Points feed a live weekly scoreboard. Scores reset every Monday.
+5. **Win the week, skip a chore.** The week's winner gets a **pass**: next week they can hand one of their own chores back to the open board.
+6. **Repeat.** Repeating chores come back on schedule and can rotate through the squad.
 
 ---
 
@@ -73,7 +72,7 @@ Confetti, sounds and the sergeant's lines are feedback, never the main motivator
 - **Live scoreboard:** weekly points per player on HQ, plus a dispatches feed of who did what. This makes the mental load visible without anyone having to nag.
 - **Catch-up:** whoever is last (and far enough behind) earns ×1.5 points.
 - **Raids:** missions left open for a set number of hours can be raided by anyone for a bonus.
-- **Repeating chores:** come back every N days or weeks. With "take turns" on, they're assigned in rotation, skipping anyone on ceasefire. Missed rounds never pile up: unfinished steps quietly retire when the next round arrives.
+- **Repeating chores:** come back every N days or weeks. With "take turns" on, they're assigned in rotation, skipping anyone on ceasefire. Missed rounds never pile up: an unfinished mission quietly retires when the next round arrives.
 - **Verification** (optional, one setting for the whole household; anyone can change it and the squad is told who did; switching it off waves through anything still waiting): finished missions wait for a thumbs-up from 2 other players (or everyone else, in a smaller household). Points land straight away. A photo can be attached and is deleted once approved. Each player can challenge one claim per week; the household votes and a tie goes to the player who did the chore.
 - **Ceasefire:** any player can call a ceasefire (1–3 days) when they're sick, travelling or overwhelmed. Their assigned chores go back to the squad and rotation skips them. Limited per four weeks.
 - **Solo mode:** a single player battles their own previous week.
@@ -145,10 +144,11 @@ The app must not look like a default template.
 - **users/{uid}:** householdId
 - **codes/{code}:** householdId (invite codes)
 - **households/{id}:** name, code, createdBy, memberIds, members (name, colour, ceasefireUntil, ceasefires, challenges), settings (verification, verificationBy, verificationAt, prizes), tourDone
-- **…/chores/{id}:** title, steps, repeating, repeat (every, unit), rotate, lastAssignee, nextDue, paused, createdBy
+- **…/chores/{id}:** title, steps (always one now), repeating, repeat (every, unit), rotate, lastAssignee, nextDue, paused, createdBy
 - **…/missions/{id}:** choreId, choreTitle, title, order, effort, dread, status (open, claimed, pending, disputed, done, retired), claimedBy, assigned, raided, passedBy, completedBy, completedAt, earned, doneWeek, active, proof, challenge
 - **…/ledger/{id}:** append-only points entries (uid, points, parts, type, missionId, weekKey, at, by). The single source of truth for scores.
-- **…/passes/{wonWeek_uid}:** uid, wonWeek, validWeek, usedOn, prizes, collected
+- **…/passes/{wonWeek_uid}:** uid, wonWeek, validWeek, usedOn, prizes, collected, at
+- **…/push/{uid}:** subs (each device's push subscription: endpoint and keys)
 - **…/favours/{id}:** from, title, offer, status, takenBy
 - **…/proofs/{missionId}:** compressed photo, deleted once approved
 
@@ -163,20 +163,21 @@ All phases below are built (see `docs/changelog.md`). Next steps are in `docs/pl
 1. Plan and art direction (Toy army)
 2. Tokens and core components
 3. Households and invites (join by code or link), 8-player cap
-4. Missions board with template breakdown: claim, complete, points and instant feedback
+4. Missions board: capture, claim, complete, points and instant feedback (the template breakdown was later removed)
 5. Weekly scoreboard and the winner's pass
 6. Repeating chores with rotation
 7. Favours
 8. Raids, catch-up, ceasefire and optional verification
 9. Notifications, sounds, haptics and the intro tour
 10. Credits, accessibility pass and tests
+11. Google sign-in (optional) and push notifications when the app is closed
 
 ---
 
 ## Definition of done (every phase)
 
 - It works on a real device or browser, not just in theory.
-- Tests cover the points ledger, weekly winners and passes, repeating chores, favours, verification and the security rules.
+- Tests cover the points ledger, weekly winners and passes, repeating chores, favours, verification, Google accounts, push notifications and the security rules.
 - No point values, limits or timings are hard-coded. They all live in `src/config.js` (and the player cap is mirrored in `firestore.rules`).
 - Every new asset is recorded in `CREDITS.md` with its licence.
 - Add a short note to `docs/changelog.md` saying what changed and anything I need to decide.
@@ -186,7 +187,10 @@ All phases below are built (see `docs/changelog.md`). Next steps are in `docs/pl
 ## Decisions made
 
 - **Platform:** web (HTML/CSS/JS), installable as a home-screen app. Native platforms undecided.
-- **Backend:** Firebase (Cloud Firestore and anonymous Auth). Config in `src/firebase-config.js`; without it the app runs in single-device demo mode.
+- **Backend:** Firebase (Cloud Firestore and Auth, free Spark plan), project `chore-eb886`. Config in `src/firebase-config.js`; `?demo` runs a single-device demo.
+- **Accounts:** anonymous by default, so the first win needs no sign-up. Players can save to Google (Squad screen) or sign in with Google on a new phone. Sign-in uses the redirect flow through our own server (`/__/auth/` is passed through to Firebase), so it works in home-screen apps.
+- **Push notifications:** standard Web Push sent by our Railway server (`server/`), not Firebase Cloud Functions, so no paid plan. The server reads Firestore with the calling player's own token, so the security rules still apply. VAPID keys are Railway variables (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`), never in the repo.
+- **Chore breakdown:** removed. A chore is one mission.
 - **Money:** parked. Everything is free.
 - **Seasons, treaty, debts, wallet, shop, power-ups and loot crates:** removed. Replaced by the weekly winner's pass and favours.
 - **Household size cap:** 8 players (in config).
@@ -198,6 +202,4 @@ All phases below are built (see `docs/changelog.md`). Next steps are in `docs/pl
 ## Open questions (ask me, don't assume)
 
 - Target native platforms and release order (iOS, Android), if any
-- Whether to add real push notifications (needs Firebase's paid Blaze plan for Cloud Functions)
-- Whether to add AI breakdown (needs a server-side key)
-- Account recovery: players are anonymous, so clearing browser data loses the account. Add Google or email sign-in?
+- Whether changing proof photos should need the squad's agreement rather than any one player

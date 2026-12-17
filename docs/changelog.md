@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-17: Google sign-in, notifications when closed, one mission per chore
+
+- **No more breaking chores into steps.** Each chore is one mission. Effort and dread are guessed from the words (tap the mission to change them).
+- **Google sign-in (optional).** Still no sign-up to start playing. In Squad → Your account, "Save with Google" keeps your player, squad and points. On a new phone, "Sign in with Google" on the welcome screen gets you back. If that Google account already has a player, you can switch to it. Your email stays on your phone; the squad never sees it.
+- **Notifications when the app is closed.** Turn on in Squad → Just for you. You hear when someone takes the lead, asks you a favour, takes or finishes your favour, needs your thumbs-up, or when you won the week. Still capped at 2 a day. On iPhone they need the app added to the Home Screen first (iOS 16.4+).
+- How it works: our Railway server sends standard Web Push (no paid Firebase plan). It reads Firestore as the player who made the move, so it can only see what they can. Push keys are Railway variables.
+- Tests: 51 unit tests (including the Web Push encryption against the standard's own example) and 19 emulator tests (Google accounts, push subscriptions, the notify pipeline, rules).
+
+**For you to do (Firebase and Google Cloud consoles):** re-publish `firestore.rules` (needed for notifications) and the Google sign-in steps, both in `docs/plan.md`. Until then, "Save with Google" shows "Google sign-in isn't switched on yet."
+
 ## 2026-12-17: Firebase connected
 
 - The live site now uses the Firebase project `chore-eb886` (Firestore + anonymous sign-in, rules from `firestore.rules`). Squads sync across phones. `?demo` still gives the single-device demo.
