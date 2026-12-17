@@ -14,3 +14,12 @@ test('never serves files outside the public folders', () => {
     assert.equal(resolvePublicPath(bad), null, bad);
   }
 });
+
+test('sign-in pass-through only covers Firebase\u2019s auth pages', async () => {
+  const { isAuthPath, resolvePublicPath } = await import('../server.js');
+  assert.ok(isAuthPath('/__/auth/handler?apiKey=x'));
+  assert.ok(isAuthPath('/__/auth/iframe.js'));
+  assert.ok(isAuthPath('/__/firebase/init.json'));
+  for (const bad of ['/__/auth/../../etc', '/__/other', '/__/firebase/config.js', '/api/notify']) assert.ok(!isAuthPath(bad), bad);
+  assert.ok(resolvePublicPath('/sw.js').endsWith('sw.js'));
+});

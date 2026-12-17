@@ -60,7 +60,7 @@ test('two players play a game through Firebase with the rules on', async () => {
   assert.equal((await ari.db.get(ari.H(`missions/${oven}`))).status, 'done');
 
   clock.t += 7 * DAY;
-  assert.deepEqual(await bo.settleWeek(), [ari.uid]);
+  assert.deepEqual((await bo.settleWeek()).winners, [ari.uid]);
   const [pass] = await ari.db.query(ari.H('passes'), [['uid', '==', ari.uid]]);
   assert.deepEqual(pass.prizes, ['Picks the takeaway']);
   await ari.collectPrize(pass.id, 0);

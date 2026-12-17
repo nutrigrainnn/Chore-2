@@ -11,13 +11,15 @@ import { hqScreen, choresScreen, favoursScreen, squadScreen, missionSheet, credi
 import { onboardingScreen } from './ui/onboarding.js';
 import { tourOverlay, TOUR } from './ui/tour.js';
 import { createNotifier } from './ui/notify.js';
+import { createPush, PushError } from './ui/push.js';
 import { doneLine, clearedLine } from './ui/sarge.js';
 import { displayPoints } from './core/points.js';
 
 const params = new URLSearchParams(location.search);
 const TABS = ['hq', 'chores', 'favours', 'squad'];
 const root = document.getElementById('root');
-const notify = createNotifier();
+const push = createPush();
+const notify = createNotifier({ pushOn: () => push.enabled });
 
 const ui = {
   tab: TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'hq',
@@ -28,6 +30,7 @@ const ui = {
   prizeDraft: '', prizeError: null,
   onboarding: { name: '', code: (params.get('join') ?? '').toUpperCase(), mode: params.get('join') ? 'join' : 'start', error: null, busy: false },
   tour: null, tourDismissed: false,
+  accountConflict: false, confirmSignOut: false,
 };
 let state = null;
 let game = null;
@@ -43,15 +46,26 @@ async function makeDb() {
   }
   if (firebaseConfig && !params.has('demo')) {
     const sdk = await import('./vendor/firebase.js');
-    return createFirebaseDb(sdk, firebaseConfig);
+    const local = ['localhost', '127.0.0.1'].includes(location.hostname);
+    return createFirebaseDb(sdk, local ? firebaseConfig : { ...firebaseConfig, authDomain: location.host });
   }
   let uid = localStorage.getItem('cw.demoUid');
   if (!uid) { uid = `demo-${Math.random().toString(36).slice(2, 10)}`; localStorage.setItem('cw.demoUid', uid); }
   return createMemoryStore({ persistKey: 'cw.demo', storage: localStorage }).as(uid);
 }
 
+const AUTH_MESSAGES = {
+  'auth/operation-not-allowed': 'Google sign-in isn\u2019t switched on yet.',
+  'auth/unauthorized-domain': 'Google sign-in isn\u2019t set up for this address yet.',
+  'auth/network-request-failed': 'Couldn\u2019t reach Google. Check your connection.',
+  'auth/web-storage-unsupported': 'This browser is blocking what sign-in needs. Try another browser.',
+  'auth/provider-already-linked': 'You\u2019re already saved to Google.',
+  'auth/too-many-requests': 'Too many tries. Give it a minute.',
+};
+
 function friendly(e) {
-  if (e instanceof GameError) return e.message;
+  if (e instanceof GameError || e instanceof PushError) return e.message;
+  if (AUTH_MESSAGES[e?.code]) return AUTH_MESSAGES[e.code];
   if (e?.code === 'unavailable') return 'You\u2019re offline. It\u2019ll sync when you\u2019re back.';
   if (e?.code === 'permission-denied') return 'HQ said no to that. Reload and try again?';
   return 'That didn\u2019t work. Try again?';
@@ -85,7 +99,8 @@ async function housekeeping() {
   lastHousekeeping = Date.now();
   await run(async () => {
     const made = await game.ensureRepeats();
-    const winners = await game.settleWeek();
+    const { winners, newPasses } = await game.settleWeek();
+    for (const pid of newPasses) push.event('won', pid);
     if (made) toast(`Repeating chores are back: ${made} new mission${made === 1 ? '' : 's'}.`);
     return winners;
   }, { sound: false });
@@ -126,6 +141,7 @@ const act = {
     render();
     const r = await run(() => game.complete(m.id));
     if (!r) return;
+    push.event('scored', m.id);
     if (r.choreCleared) { confetti(); feel('cleared'); toast(`+${r.earned.total} \u00b7 ${clearedLine(Date.now())}`); }
     else {
       const extra = r.earned.parts.filter(p => p.type !== 'base').map(p => p.type).join(', ');
@@ -140,7 +156,7 @@ const act = {
     const photo = await run(() => compressPhoto(file));
     if (!photo) return;
     const r = await run(() => game.complete(m.id, { photo }));
-    if (r) toast(`+${r.earned.total} \u00b7 Photo sent. Waiting for a thumbs-up.`);
+    if (r) { push.event('scored', m.id); toast(`+${r.earned.total} \u00b7 Photo sent. Waiting for a thumbs-up.`); }
   },
 
   async claim(m) { feel('claim'); ui.sheet = null; render(); await run(() => game.claim(m.id)); },
@@ -221,6 +237,7 @@ const act = {
     if (!f.offer.trim()) { ui.favourError = 'Offer something in return. It\u2019s only fair.'; render(); return; }
     feel('favour');
     const id = await run(() => game.askFavour(f));
+    if (id) push.event('favour', id);
     if (id) { f.title = ''; f.offer = ''; toast('Favour posted. The squad can see it.'); render(); }
   },
   async addPrize() {
@@ -237,6 +254,7 @@ const act = {
   async favour(f, action) {
     feel(action === 'settle' || action === 'done' ? 'favour' : 'tap');
     if (!(await run(async () => { await game.favour(f.id, action); return true; }))) return;
+    if (action === 'take' || action === 'done') push.event('favour', f.id);
     if (action === 'take') toast('You\u2019re on it. Hit Done it when it\u2019s done.');
     if (action === 'settle') toast('Square! Thanks for paying up.');
   },
@@ -252,7 +270,35 @@ const act = {
     feel('tap');
     if (await run(() => game.setVerification(on))) toast(on ? 'Proof photos on for the whole squad.' : 'Proof photos off for the whole squad.');
   },
-  async notifications(on) { await notify.setEnabled(on); render(); },
+  async notifications(on) {
+    if (push.available) {
+      const ok = await run(() => (on ? push.enable() : push.disable()));
+      if (ok && on) toast('Notifications on. Max 2 a day, never nagging.');
+    } else await notify.setEnabled(on);
+    render();
+  },
+
+  /* ---------- account ---------- */
+  async googleLink() {
+    feel('tap');
+    await run(() => game.db.googleLink());       // leaves the page; comes back signed in
+  },
+  async googleSignIn() {
+    feel('tap');
+    await run(() => game.db.googleSignIn());
+  },
+  async googleSwitch() {
+    feel('tap');
+    // Either switches now (then reload as that player) or leaves for Google sign-in.
+    if (await run(() => game.db.switchToGoogle())) location.reload();
+  },
+  cancelSwitch() { ui.accountConflict = false; render(); },
+  async signOut() {
+    if (!ui.confirmSignOut) { ui.confirmSignOut = true; render(); return; }
+    feel('tap');
+    await push.disable().catch(() => {});
+    if (await run(async () => { await game.db.signOut(); return true; })) location.replace(location.pathname);
+  },
   async shareInvite() {
     const link = `${location.origin}/?join=${state.household.code}`;
     const text = `Join my Chore Warfare squad! Code ${state.household.code}`;
@@ -325,7 +371,8 @@ function render() {
   const sel = focusId && typeof active.selectionStart === 'number' ? [active.selectionStart, active.selectionEnd] : null;
 
   const ctx = {
-    state, ui, game, act, go, notify, rerender: render,
+    state, ui, game, act, go, notify, push, rerender: render,
+    get account() { return game?.db.kind === 'firebase' ? game.db.account() : null; },
     get demoNote() { return game?.db.kind === 'memory' ? el('p', { class: 'demo-note' }, 'Demo mode: everything is saved on this device only.') : null; },
   };
 
@@ -364,7 +411,17 @@ function render() {
   try {
     const db = await makeDb();
     game = new Game(db);
+    push.attach(game);
     const hid = await game.init();
+    const back = db.redirectResult;          // just came back from Google sign-in
+    if (back?.done && back.mode === 'link') toast('Saved to Google. Sign in on any phone to get back here.');
+    if (back?.done && back.mode === 'signin') {
+      toast(hid ? 'Welcome back, soldier.' : 'Signed in. Now start or join a squad.');
+      if (!hid) ui.onboarding.name ||= (db.account()?.name ?? '').split(' ')[0].slice(0, CONFIG.household.nameMaxLength);
+    }
+    if (back?.conflict) { ui.accountConflict = true; ui.tab = 'squad'; }
+    if (back?.error) toast(friendly(back.error));
+    push.refresh();
     if (hid) startWatching(); else render();
   } catch (e) {
     console.error(e);

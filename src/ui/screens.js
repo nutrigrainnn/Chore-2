@@ -332,6 +332,7 @@ export function squadScreen(ctx) {
       toggle('Proof photos', `Finished missions need a thumbs-up from ${state.approvalsNeeded === 1 ? 'the other player' : state.approvalsNeeded > 1 ? `${state.approvalsNeeded} other players` : 'the squad (once someone joins)'}. Points land straight away. Photos are deleted once approved.`, state.verification, (on) => ctx.act.verification(on)),
       state.verificationBy && el('p', { class: 'muted', style: 'font-size:var(--fs-sm)' },
         `Turned ${state.verification ? 'on' : 'off'} by ${nameOf(state, state.verificationBy)} ${timeAgo(state.verificationAt, state.now)}.`)),
+    accountCard(ctx),
     el('section', { class: 'card', 'aria-label': 'Your settings' },
       el('h2', { class: 'display section-title' }, 'Just for you'),
       el('form', { class: 'row', onSubmit: (e) => { e.preventDefault(); ctx.act.rename(); } },
@@ -340,11 +341,44 @@ export function squadScreen(ctx) {
         el('button', { class: 'btn', type: 'submit' }, 'Rename')),
       toggle('Sounds', 'Bleeps and fanfares', prefs.sound, (on) => { prefs.sound = on; ctx.rerender(); }),
       toggle('Vibration', 'A little buzz on phones that support it', prefs.haptics, (on) => { prefs.haptics = on; ctx.rerender(); }),
-      toggle('Notifications', `Rival moves and favours, at most ${CONFIG.notifications.maxPerDay} a day, while the app is open in a tab`, ctx.notify.enabled, (on) => ctx.act.notifications(on))),
+      notificationsSetting(ctx)),
     el('div', { class: 'btn-row' },
       el('button', { class: 'btn btn--ghost', type: 'button', onClick: () => ctx.act.replayTour() }, 'Show me around again'),
       el('button', { class: 'btn btn--ghost', type: 'button', onClick: () => ctx.go.sheet({ type: 'credits' }) }, 'Credits')),
     ctx.demoNote);
+}
+
+function notificationsSetting(ctx) {
+  const cap = `at most ${CONFIG.notifications.maxPerDay} a day`;
+  if (ctx.push.available) return toggle('Notifications', `Rival moves, favours and wins, ${cap}, even when the app\u2019s closed`, ctx.push.enabled, (on) => ctx.act.notifications(on));
+  if (ctx.push.needsHomeScreen) {
+    return el('div', { class: 'toggle' }, el('span', {}, el('strong', {}, 'Notifications'), el('br'),
+      el('span', { class: 'muted', style: 'font-size:var(--fs-sm)' }, 'On iPhone: tap Share, then Add to Home Screen. Open Chore Warfare from your Home Screen and switch these on there.')));
+  }
+  return toggle('Notifications', `Rival moves and favours, ${cap}, while the app is open in a tab`, ctx.notify.enabled, (on) => ctx.act.notifications(on));
+}
+
+function accountCard(ctx) {
+  const a = ctx.account;
+  if (!a) return null;
+  const { ui, act } = ctx;
+  const head = el('h2', { class: 'display section-title' }, 'Your account');
+  if (ui.accountConflict) {
+    return el('section', { class: 'card', 'aria-label': 'Your account' }, head,
+      el('p', { role: 'alert' }, 'That Google account already has a player. Switch to it? The player on this phone stays in the squad, but you won\u2019t be able to get back to them.'),
+      el('div', { class: 'btn-row' },
+        el('button', { class: 'btn btn--sky', type: 'button', onClick: () => act.googleSwitch() }, 'Switch to that player'),
+        el('button', { class: 'btn btn--ghost', type: 'button', onClick: () => act.cancelSwitch() }, 'Keep this one')));
+  }
+  if (a.google) {
+    return el('section', { class: 'card', 'aria-label': 'Your account' }, head,
+      el('p', {}, 'Saved to Google', a.email && [' as ', el('strong', { style: 'overflow-wrap:anywhere' }, a.email)], '. Sign in with Google on any phone to get back here.'),
+      el('button', { class: `btn ${ui.confirmSignOut ? 'btn--raid' : 'btn--ghost'}`, type: 'button', onClick: () => act.signOut() }, ui.confirmSignOut ? 'Tap again to sign out' : 'Sign out of this phone'));
+  }
+  return el('section', { class: 'card', 'aria-label': 'Your account' }, head,
+    el('p', {}, 'You\u2019re playing without an account. Clear your browser or switch phones and this player is gone.'),
+    el('button', { class: 'btn btn--sky btn--wide', type: 'button', onClick: () => act.googleLink() }, 'Save with Google'),
+    el('p', { class: 'muted', style: 'font-size:var(--fs-sm)' }, 'Keeps your squad, points and passes. Your email stays on this phone; the squad never sees it.'));
 }
 
 const PRIZE_IDEAS = ['Picks Friday\u2019s takeaway', 'Gets the comfy spot on the couch', 'Chooses the movie', 'A Saturday sleep-in'];

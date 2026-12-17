@@ -137,3 +137,14 @@ test('unknown collections are closed', async () => {
   await seed(['alice']);
   await assertFails(setDoc(doc(as('alice'), `households/${HID}/secrets/x`), { a: 1 }));
 });
+
+test('push subscriptions: your own to write, the squad\u2019s to read', async () => {
+  await seed(['alice', 'bob']);
+  const sub = { subs: { d1: { endpoint: 'https://fcm.googleapis.com/fcm/send/x', keys: { p256dh: 'p', auth: 'a' } } }, at: 1 };
+  await assertSucceeds(setDoc(doc(as('alice'), `households/${HID}/push/alice`), sub));
+  await assertFails(setDoc(doc(as('alice'), `households/${HID}/push/bob`), sub));
+  await assertSucceeds(getDoc(doc(as('bob'), `households/${HID}/push/alice`)));
+  await assertFails(getDoc(doc(as('mallory'), `households/${HID}/push/alice`)));
+  const many = { subs: Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`d${i}`, sub.subs.d1])), at: 1 };
+  await assertFails(setDoc(doc(as('alice'), `households/${HID}/push/alice`), many));
+});

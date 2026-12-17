@@ -132,7 +132,7 @@ test('last week\u2019s winner gets one pass, once, and can hand a chore back', a
   const c = await a.captureChore('clean the kitchen');
   await a.complete(c.missionIds[0]);
   clock.t += 7 * DAY;
-  assert.deepEqual(await b.settleWeek(), ['p0']);
+  assert.deepEqual((await b.settleWeek()).winners, ['p0']);
   await a.settleWeek(); // second device: no duplicate
   const passes = await a.db.query(a.H('passes'));
   assert.equal(passes.length, 1);
@@ -166,7 +166,7 @@ test('passes from an old week can\u2019t be used', async () => {
 test('no winner when nobody scores', async () => {
   const { players, clock } = await squad(2);
   clock.t += 7 * DAY;
-  assert.deepEqual(await players[0].settleWeek(), []);
+  assert.deepEqual((await players[0].settleWeek()).winners, []);
 });
 
 test('repeating chores come back on schedule and rotate', async () => {

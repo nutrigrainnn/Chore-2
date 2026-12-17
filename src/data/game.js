@@ -19,6 +19,13 @@ export class GameError extends Error {
 
 const ACTIVE = ['open', 'claimed', 'pending', 'disputed'];
 
+// A short, Firestore-safe key for a push endpoint (no dots or slashes).
+function pushKey(endpoint) {
+  let h = 0;
+  for (const c of String(endpoint)) h = (Math.imul(h, 31) + c.codePointAt(0)) >>> 0;
+  return `d${h.toString(36)}${String(endpoint).length.toString(36)}`;
+}
+
 function cleanText(s, max) {
   return String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 }
@@ -374,22 +381,27 @@ export class Game {
 
   /* ---------------- the winner's pass ---------------- */
 
-  /** Hand out passes for last week's winner(s). Safe to call from every device. */
+  /**
+   * Hand out passes for last week's winner(s). Safe to call from every device.
+   * Returns the winners and any passes this call created (for the push).
+   */
   async settleWeek() {
     const now = this.now(), wk = weekKey(now), last = prevWeekKey(wk), before = prevWeekKey(last);
     const h = await this.db.get(this.H());
     const ledger = await this.db.query(this.H('ledger'), [['weekKey', 'in', [last, before]]]);
     const winners = weekWinners(weeklyTotals(ledger, last, h.memberIds), weeklyTotals(ledger, before, h.memberIds));
+    const newPasses = [];
     for (const uid of winners) {
       const pid = `${last}_${uid}`;
       await this.db.transaction(async (tx) => {
         if (await tx.get(this.H(`passes/${pid}`))) return;
+        newPasses.push(pid);
         // The squad's custom prizes at the moment the week is settled.
         const prizes = (h.settings?.prizes ?? []).map(p => p.text);
-        tx.set(this.H(`passes/${pid}`), { uid, wonWeek: last, validWeek: wk, usedOn: null, usedAt: null, count: CONFIG.pass.perWin, prizes, collected: [] });
+        tx.set(this.H(`passes/${pid}`), { uid, wonWeek: last, validWeek: wk, usedOn: null, usedAt: null, count: CONFIG.pass.perWin, prizes, collected: [], at: now });
       });
     }
-    return winners;
+    return { winners, newPasses: [...new Set(newPasses)] };
   }
 
   /** Use a pass: one of your chores goes back on the open board. */
@@ -405,6 +417,30 @@ export class Game {
       if (!m || m.status !== 'claimed' || m.claimedBy !== uid) throw new GameError('not-yours', 'You can only pass on your own chores.');
       tx.update(this.H(`passes/${pid}`), { usedOn: mid, usedAt: now });
       tx.update(this.H(`missions/${mid}`), { status: 'open', claimedBy: null, assigned: false, passedBy: uid, openedAt: now, raided: false });
+    });
+    return true;
+  }
+
+  /* ---------------- push subscriptions ---------------- */
+
+  /** Remember this device's push subscription so the server can reach it. */
+  async savePushSubscription(sub) {
+    const key = pushKey(sub.endpoint);
+    await this.db.transaction(async (tx) => {
+      const cur = (await tx.get(this.H(`push/${this.uid}`)))?.subs ?? {};
+      const subs = { ...cur, [key]: { endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } } };
+      // Keep the newest few devices.
+      const keep = Object.fromEntries(Object.entries(subs).slice(-5));
+      tx.set(this.H(`push/${this.uid}`), { subs: keep, at: this.now() });
+    });
+    return true;
+  }
+
+  async removePushSubscription(endpoint) {
+    await this.db.transaction(async (tx) => {
+      const cur = (await tx.get(this.H(`push/${this.uid}`)))?.subs ?? {};
+      const { [pushKey(endpoint)]: _gone, ...rest } = cur;
+      tx.set(this.H(`push/${this.uid}`), { subs: rest, at: this.now() });
     });
     return true;
   }

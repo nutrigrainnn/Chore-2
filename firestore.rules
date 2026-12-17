@@ -89,6 +89,14 @@ service cloud.firestore {
         allow update: if false;
       }
 
+      // Push subscriptions: each player writes only their own (a few devices at
+      // most). The server reads them with a squad member's own token.
+      match /push/{uid} {
+        allow read: if isMember(hid);
+        allow write: if isMember(hid) && uid == me()
+          && (request.resource == null || request.resource.data.subs.size() <= 10);
+      }
+
       match /{coll}/{id} {
         allow read: if isMember(hid) && coll in ['missions', 'chores', 'passes'];
         allow write: if isMemberAfter(hid) && coll in ['missions', 'chores', 'passes'];

@@ -4,7 +4,7 @@
 import { CONFIG } from '../config.js';
 import { toast } from './feedback.js';
 
-export function createNotifier() {
+export function createNotifier({ pushOn = () => false } = {}) {
   const key = () => `cw.notified.${new Date().toDateString()}`;
   const api = {
     get enabled() {
@@ -20,6 +20,7 @@ export function createNotifier() {
     },
     send(text) {
       if (!document.hidden) return;
+      if (pushOn()) return;   // the server's push covers this, even when the app is closed
       if (!api.enabled) return;
       const sent = Number(localStorage.getItem(key()) ?? 0);
       if (sent >= CONFIG.notifications.maxPerDay) return;

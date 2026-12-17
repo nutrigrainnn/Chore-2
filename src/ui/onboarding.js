@@ -25,6 +25,20 @@ export function onboardingScreen(ctx) {
       // One main action at a time; this just swaps between starting and joining.
       el('button', { class: 'linkish', style: 'align-self:center', type: 'button', onClick: () => { o.mode = joining ? 'start' : 'join'; o.error = null; ctx.rerender(); } },
         joining ? 'No code? Start a new squad instead' : 'Got an invite code? Join a squad')),
+    googleBit(ctx),
     el('p', { class: 'section-note' }, 'Free. No email needed. Playing alone? Start a squad and battle last week\u2019s you.'),
     ctx.demoNote);
+}
+
+// Returning players get back in with Google. New players never need it.
+function googleBit(ctx) {
+  const a = ctx.account;
+  if (!a) return null;
+  if (a.google) {
+    return el('p', { class: 'section-note' }, 'Signed in with Google', a.email ? ` as ${a.email}` : '', '. ',
+      el('button', { class: 'linkish', type: 'button', onClick: () => ctx.act.signOut() }, ctx.ui.confirmSignOut ? 'Tap again to sign out' : 'Not you?'));
+  }
+  return el('div', { class: 'card', style: 'align-items:center' },
+    el('p', {}, 'Played before on another phone?'),
+    el('button', { class: 'btn btn--wide', type: 'button', onClick: () => ctx.act.googleSignIn() }, 'Sign in with Google'));
 }
