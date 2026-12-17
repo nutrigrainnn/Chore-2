@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-17: Firebase connected
+
+- The live site now uses the Firebase project `chore-eb886` (Firestore + anonymous sign-in, rules from `firestore.rules`). Squads sync across phones. `?demo` still gives the single-device demo.
+
 ## 2026-12-17: Custom prizes, clearer squad settings, simpler start
 
 - **Custom prizes for the week's winner** (Squad → Winner's prizes): add up to 5, on top of the pass. Anyone can add or remove one, and the squad gets a heads-up when someone adds one. HQ shows what's up for grabs. The list is locked in when the week is won, and the winner ticks each prize off ("Had it").
