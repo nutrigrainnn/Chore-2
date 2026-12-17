@@ -17,14 +17,14 @@ export function onboardingScreen(ctx) {
       el('div', { class: 'field' },
         el('label', { for: 'ob-name' }, 'What should the squad call you?'),
         el('input', { id: 'ob-name', class: 'input', value: o.name, maxlength: String(CONFIG.household.nameMaxLength), autocomplete: 'nickname', placeholder: 'Your name', required: true, onInput: (e) => { o.name = e.target.value; } })),
-      el('div', { class: 'seg', role: 'group', 'aria-label': 'Start or join' },
-        el('button', { type: 'button', 'aria-pressed': String(!joining), onClick: () => { o.mode = 'start'; o.error = null; ctx.rerender(); } }, 'Start a squad'),
-        el('button', { type: 'button', 'aria-pressed': String(joining), onClick: () => { o.mode = 'join'; o.error = null; ctx.rerender(); } }, 'I have a code')),
       joining && el('div', { class: 'field' },
         el('label', { for: 'ob-code' }, 'Invite code'),
         el('input', { id: 'ob-code', class: 'input input--code', value: o.code, maxlength: String(CONFIG.household.inviteCodeLength), autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', inputmode: 'text', required: true, onInput: (e) => { o.code = e.target.value.toUpperCase(); } })),
       o.error && el('p', { class: 'form-error', role: 'alert' }, o.error),
-      el('button', { class: 'btn btn--go btn--wide', type: 'submit', disabled: o.busy }, icon(joining ? 'squad' : 'hq', 22), o.busy ? 'One sec\u2026' : joining ? 'Join the squad' : 'Start my squad')),
+      el('button', { class: 'btn btn--go btn--wide', type: 'submit', disabled: o.busy }, icon(joining ? 'squad' : 'hq', 22), o.busy ? 'One sec\u2026' : joining ? 'Join the squad' : 'Start a squad'),
+      // One main action at a time; this just swaps between starting and joining.
+      el('button', { class: 'linkish', style: 'align-self:center', type: 'button', onClick: () => { o.mode = joining ? 'start' : 'join'; o.error = null; ctx.rerender(); } },
+        joining ? 'No code? Start a new squad instead' : 'Got an invite code? Join a squad')),
     el('p', { class: 'section-note' }, 'Free. No email needed. Playing alone? Start a squad and battle last week\u2019s you.'),
     ctx.demoNote);
 }
