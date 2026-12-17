@@ -26,3 +26,6 @@ export function tierOf(price, config = CONFIG) {
 export function balanceOf(member) {
   return (member?.earned ?? 0) - (member?.spent ?? 0);
 }
+
+/** Shown when the published security rules don't cover the shop yet. */
+export const SHOP_CLOSED = 'The prize shop opens once the latest Firebase rules are published.';

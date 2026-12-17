@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-17: App keeps working if the rules are out of date
+
+- If the published Firebase rules don't include the prize shop yet, the rest of the app now loads normally. Before, one refused request made the app show "HQ said no to that". The shop shows "The prize shop opens once the latest Firebase rules are published" until they are.
+
 ## 2026-12-17: Prize shop
 
 - **Prizes cost points now.** Each prize has a price: small (20), medium (50) or big (100). Pick one when you add a prize in Squad → Prize shop, or change it later.

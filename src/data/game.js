@@ -6,7 +6,7 @@ import { weekKey, prevWeekKey, addPeriod, DAY } from '../core/time.js';
 import { earnedPoints, isRaidable } from '../core/points.js';
 import { weeklyTotals, ranking, hasCatchUp, weekWinners } from '../core/scores.js';
 import { planChore } from '../core/chore.js';
-import { tierPrice, isPrice, prizePrice, balanceOf } from '../core/prizes.js';
+import { tierPrice, isPrice, prizePrice, balanceOf, SHOP_CLOSED } from '../core/prizes.js';
 import {
   validRepeat, nextDueAfter, nextAssignee, favourAction,
   onCeasefire, canCallCeasefire, approvalsNeeded, challengeResult,
@@ -164,7 +164,13 @@ export class Game {
       this.db.watchQuery(this.H('chores'), [['repeating', '==', true]], emit('chores'), onError),
       this.db.watchQuery(this.H('favours'), [['status', 'in', ['open', 'taken', 'done']]], emit('favours'), onError),
       this.db.watchQuery(this.H('passes'), [['validWeek', '==', wk]], emit('passes'), onError),
-      this.db.watchQuery(this.H('buys'), [['status', '==', 'owed']], emit('buys'), onError),
+      // The prize shop is newer than the rest: if the published rules don't
+      // cover it yet, keep the rest of the game working and close the shop.
+      this.db.watchQuery(this.H('buys'), [['status', '==', 'owed']], emit('buys'), (e) => {
+        if (e?.code !== 'permission-denied') return onError?.(e);
+        state.shopClosed = true;
+        emit('buys')([]);
+      }),
     ];
     return () => unsubs.forEach(u => u());
   }
@@ -202,6 +208,7 @@ export class Game {
       prizes: (h.settings?.prizes ?? []).map(p => ({ ...p, price: prizePrice(p) })).sort((a, b) => a.price - b.price),
       balance: Math.max(0, balanceOf(h.members[this.uid])),
       buys: (raw.buys ?? []).sort((a, b) => b.at - a.at),
+      shopClosed: Boolean(raw.shopClosed),
       approvalsNeeded: approvalsNeeded(memberIds.length),
       lastWeek: { key: lastKey, totals: lastTotals, winners: weekWinners(lastTotals, beforeTotals) },
       tourDone: Boolean(h.tourDone?.[this.uid]),
@@ -533,6 +540,9 @@ export class Game {
       tx.update(this.H(), { [`members.${uid}.spent`]: (me.spent ?? 0) + price });
       tx.set(this.H(`buys/${id}`), { uid, prizeId, text: prize.text, price, status: 'owed', at: now, hadAt: null });
       bought = { id, text: prize.text, price, left: left - price };
+    }).catch((e) => {
+      if (e?.code === 'permission-denied') throw new GameError('shop-closed', SHOP_CLOSED);
+      throw e;
     });
     return bought;
   }

@@ -6,6 +6,7 @@ import { displayPoints, isRaidable } from '../core/points.js';
 import { daysLeftInWeek, DAY } from '../core/time.js';
 import { nextAssignee, canCallCeasefire } from '../core/rules.js';
 import { standingLine } from './sarge.js';
+import { SHOP_CLOSED } from '../core/prizes.js';
 import { prefs } from './feedback.js';
 
 const nameOf = (state, uid) => (uid === state.uid ? 'You' : state.members.find(m => m.uid === uid)?.name ?? 'Someone');
@@ -113,11 +114,13 @@ function prizePanel(ctx) {
         return el('li', { class: 'shop-item' },
           el('span', { class: 'price-tag', 'aria-hidden': 'true' }, p.price),
           el('span', { class: 'shop-text' }, p.text, el('span', { class: 'visually-hidden' }, `, ${p.price} points`)),
-          short > 0
+          state.shopClosed ? null
+          : short > 0
             ? el('span', { class: 'shop-short' }, `${short} more`)
             : el('button', { class: 'btn btn--sun', type: 'button', 'aria-label': `Buy ${p.text} for ${p.price} points`, onClick: () => ctx.act.buyPrize(p) }, 'Buy'));
       }))
       : el('p', { class: 'muted', style: 'margin:0;font-size:var(--fs-sm)' }, 'The shop\u2019s empty. Add a few things worth saving up for.'),
+    state.shopClosed && el('p', { class: 'muted', style: 'margin:0;font-size:var(--fs-sm)' }, SHOP_CLOSED),
     boughtList(ctx),
     el('p', { class: 'prize-pass' }, icon('pass', 18), passHow),
     el('button', { class: 'linkish', type: 'button', style: 'align-self:flex-start', onClick: () => ctx.go.prizes() },
