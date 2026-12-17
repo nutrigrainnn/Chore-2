@@ -1,5 +1,27 @@
 # Changelog
 
+## 2026-12-17: The full game, on Firebase
+
+**Changed the reward system.** Seasons, treaties, debts, wallets, the shop, power-ups and loot crates are gone. Pricing and the paywall are parked (everything is free; the 8-player cap stays).
+
+- **Weekly scoreboard** that resets every Monday. **The winner's pass:** last week's top scorer can hand one of their chores back to the open board this week. Draws share it. Solo players win by beating last week's score.
+- **Repeating chores** (every N days or weeks), optionally taking turns through the squad and skipping anyone on ceasefire. Missed rounds don't pile up.
+- **Favours:** ask the squad for something and name your own reward. Open → taken → done → settled.
+- **Raids** (missions open 24h+ earn a bonus), **catch-up** (×1.5 for whoever is well behind), **ceasefire** (1–3 days, twice per four weeks).
+- **Optional verification** with proof photos: 2 thumbs-up, one challenge per player per week, household vote, tie to the doer. Photos are deleted once approved.
+- **Households** with invite codes and links (`?join=CODE`), up to 8 players.
+- **Instant feedback:** points float up, sounds (synthesised, mutable), vibration, confetti when a chore is cleared, drill sergeant lines.
+- **Voice capture** where the browser supports it, and template breakdowns for 17 common chores.
+- **Intro tour** (7 steps, replayable from Squad), **notifications** while the app is open (max 2 a day: lead changes, favours, thumbs-ups).
+- **Firebase backend** (Firestore + anonymous Auth) with security rules. Without a config the app runs in single-device demo mode.
+- **Accessibility:** axe-core checks clean on every screen in light and dark mode; 44px+ touch targets; reduced motion respected.
+- **Tests:** 45 unit and game tests (`npm test`) and 15 emulator tests of the security rules and a two-player game (`npm run test:rules`).
+
+**For you to decide / do:**
+- Create the Firebase project and send me its web config (steps in `docs/plan.md`). Until then the live site runs in demo mode.
+- Notifications only arrive while the app is open. Real push needs Firebase's paid Blaze plan.
+- Players are anonymous, so clearing browser data loses the account. Add Google or email sign-in?
+
 ## 2026-12-17: GitHub and auto-deploy
 
 - Code is on GitHub at https://github.com/nutrigrainnn/Chore-2 (public).
