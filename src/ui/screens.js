@@ -62,7 +62,7 @@ export function missionCard(ctx, m, { quiet = false } = {}) {
     el('div', { class: 'token', style: `background:${DREAD_COLOUR[m.dread]}`, role: 'img', 'aria-label': `${pts} points` }, pts),
     el('button', { class: 'mission-open', type: 'button', 'aria-label': `${m.title}, details`, onClick: () => ctx.go.sheet({ type: 'mission', id: m.id }) },
       el('span', { class: 'mission-title' }, m.title),
-      el('span', { class: 'mission-meta' }, tags, `${m.choreTitle} \u00b7 ${EFFORT_NAME[m.effort]} \u00b7 `, dread(m.dread), ` \u00b7 ${status}`)),
+      el('span', { class: 'mission-meta' }, tags, `${EFFORT_NAME[m.effort]} \u00b7 `, dread(m.dread), ` \u00b7 ${status}`)),
     action);
 }
 
@@ -109,7 +109,7 @@ export function hqScreen(ctx) {
   const { state } = ctx;
   const me = state.members.find(m => m.uid === state.uid);
   const ms = state.missions;
-  const byOrder = (a, b) => (a.choreTitle ?? '').localeCompare(b.choreTitle ?? '') || a.order - b.order;
+  const byOrder = (a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0);
   const needsMe = ms.filter(m => (m.status === 'pending' && m.completedBy !== state.uid && !m.proof.approvals.includes(state.uid))
     || (m.status === 'disputed' && m.completedBy !== state.uid && !m.challenge.votes[state.uid]));
   const mine = ms.filter(m => m.status === 'claimed' && m.claimedBy === state.uid).sort(byOrder);
@@ -221,7 +221,7 @@ export function choresScreen(ctx) {
           const confirming = ui.confirmDelete === c.id;
           return el('li', { class: 'card' },
             el('h3', {}, c.title),
-            el('p', { class: 'muted' }, `${every} \u00b7 ${plural(c.steps.length, 'step')} \u00b7 `,
+            el('p', { class: 'muted' }, `${every} \u00b7 `,
               c.paused ? 'paused' : `back ${whenDue(c.nextDue, state.now)}`),
             el('p', {}, c.rotate ? (next ? ['Next up: ', who(state, next)] : 'Next up: whoever\u2019s free') : 'Up for grabs each time'),
             el('div', { class: 'btn-row' },
@@ -394,7 +394,6 @@ export function missionSheet(ctx, m) {
   parts.push(el('div', { class: 'row', style: 'justify-content:space-between;flex-wrap:nowrap' },
     el('h2', { class: 'display', id: 'sheet-title' }, m.title),
     el('div', { class: 'token', style: `background:${DREAD_COLOUR[m.dread]}`, role: 'img', 'aria-label': `${pts} points` }, pts)));
-  parts.push(el('p', { class: 'muted', style: 'margin:0' }, `Part of: ${m.choreTitle}`));
 
   if (editable) {
     parts.push(el('div', { class: 'field' }, el('span', { class: 'label', id: 'eff-l' }, 'Effort'),

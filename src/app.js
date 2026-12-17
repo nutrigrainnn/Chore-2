@@ -182,7 +182,7 @@ const act = {
     ui.capture = '';
     render();
     const r = await run(() => game.captureChore(t));
-    if (r) toast(r.steps > 1 ? `Broken into ${r.steps} missions. Go!` : 'Added. Tap a mission to set the dread.');
+    if (r) toast('On the board. Tap it to tweak effort and dread.');
   },
   voice() {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -205,7 +205,7 @@ const act = {
     if (!f.title.trim()) { ui.choreError = 'What needs doing?'; render(); return; }
     feel('claim');
     const r = await run(() => game.captureChore(f.title, { repeat: { every: f.every, unit: f.unit }, rotate: f.rotate && state.members.length > 1, firstUp: f.firstUp ?? state.uid }));
-    if (r) { f.title = ''; toast(`On repeat. ${r.steps} mission${r.steps === 1 ? '' : 's'} added for this round.`); render(); }
+    if (r) { f.title = ''; toast('On repeat. This round\u2019s on the board.'); render(); }
   },
   async pauseRepeat(id, paused) { feel('tap'); await run(() => game.setChorePaused(id, paused)); },
   async deleteRepeat(id) {

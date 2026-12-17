@@ -1,26 +1,22 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { breakDown, guessDread } from '../src/core/breakdown.js';
+import { planChore, guessDread, guessEffort } from '../src/core/chore.js';
 import {
   validRepeat, nextDueAfter, nextAssignee, favourAction, onCeasefire,
   canCallCeasefire, approvalsNeeded, challengeResult,
 } from '../src/core/rules.js';
 import { DAY } from '../src/core/time.js';
 
-test('known chores break into template steps', () => {
-  const k = breakDown('  clean the KITCHEN ');
+test('a chore is one mission, with effort and dread guessed', () => {
+  const k = planChore('  clean the KITCHEN ');
   assert.equal(k.title, 'Clean the KITCHEN');
-  assert.equal(k.template, true);
-  assert.ok(k.steps.length >= 3);
-  assert.ok(k.steps.every(s => ['S', 'M', 'L'].includes(s.effort) && s.dread >= 1 && s.dread <= 3));
-});
-
-test('unknown chores become one mission with a dread guess', () => {
-  const r = breakDown('sort out the tax paperwork');
-  assert.equal(r.steps.length, 1);
-  assert.equal(r.steps[0].dread, 3);
+  assert.equal(k.steps.length, 1);
+  assert.deepEqual(k.steps[0], { title: 'Clean the KITCHEN', effort: 'L', dread: 2 });
+  assert.equal(planChore('sort out the tax paperwork').steps[0].dread, 3);
   assert.equal(guessDread('water the plants'), 1);
-  assert.equal(breakDown('   '), null);
+  assert.equal(guessEffort('take out the bins'), 'S');
+  assert.equal(guessEffort('hang the picture'), 'M');
+  assert.equal(planChore('   '), null);
 });
 
 test('repeat schedules are validated', () => {

@@ -42,8 +42,8 @@ test('two players play a game through Firebase with the rules on', async () => {
   await bo.claim(missionIds[0]);
   await assert.rejects(ari.claim(missionIds[0]), { code: 'taken' });
   const r = await bo.complete(missionIds[0]);
-  assert.equal(r.earned.total, 1);
-  await ari.complete(missionIds[1]);
+  assert.equal(r.earned.total, 6); // L × dread 2
+  await ari.complete((await ari.captureChore('clean the bathroom')).missionIds[0]);
 
   const fid = await bo.askFavour({ title: 'Grab milk', offer: 'I\u2019ll do your dishes' });
   await ari.favour(fid, 'take');

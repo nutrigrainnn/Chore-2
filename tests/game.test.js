@@ -73,14 +73,15 @@ test('wrong codes and full squads are refused', async () => {
   assert.equal((await players[0].db.get(players[0].H())).memberIds.length, CONFIG.household.maxPlayers);
 });
 
-test('capture breaks a chore into open missions; one tap claims and completes', async () => {
+test('a captured chore is one open mission; one tap claims and completes', async () => {
   const { players } = await squad(2);
   const [a, b] = players;
-  const { missionIds, steps } = await a.captureChore('clean the kitchen');
-  assert.ok(steps >= 3);
-  const r = await b.complete(missionIds[1]); // straight from open
-  assert.equal(r.earned.total, 4);           // M × dread 2
-  await assert.rejects(a.complete(missionIds[1]), { code: 'taken' });
+  const { missionIds } = await a.captureChore('clean the kitchen');
+  assert.equal(missionIds.length, 1);
+  const r = await b.complete(missionIds[0]); // straight from open
+  assert.equal(r.earned.total, 6);           // L × dread 2
+  assert.equal(r.choreCleared, true);
+  await assert.rejects(a.complete(missionIds[0]), { code: 'taken' });
 });
 
 test('claiming is first come, first served', async () => {
@@ -106,28 +107,18 @@ test('old open missions can be raided for a bonus', async () => {
 test('the player in last place gets catch-up points', async () => {
   const { players } = await squad(2);
   const [a, b] = players;
-  const big = await a.captureChore('mow the lawn');
+  const big = await a.captureChore('clean the oven');
   for (const id of big.missionIds) await a.complete(id);
-  const small = await a.captureChore('scrub the oven');
+  const small = await a.captureChore('water the plants');
   const r = await b.complete(small.missionIds[0]);
   assert.ok(r.earned.parts.some(p => p.type === 'catch-up'));
-});
-
-test('finishing every step clears the chore', async () => {
-  const { players } = await squad(1);
-  const [a] = players;
-  const { missionIds } = await a.captureChore('take out the bins');
-  let last;
-  for (const id of missionIds) last = await a.complete(id);
-  assert.equal(last.choreCleared, true);
 });
 
 test('the ledger is the source of truth for scores', async () => {
   const { players } = await squad(2);
   const [a, b] = players;
-  const { missionIds } = await a.captureChore('clean the bathroom');
-  await a.complete(missionIds[0]);
-  await b.complete(missionIds[1]);
+  await a.complete((await a.captureChore('clean the bathroom')).missionIds[0]);
+  await b.complete((await a.captureChore('mop the floor')).missionIds[0]);
   const entries = await ledger(a);
   assert.equal(entries.length, 2);
   assert.ok(entries.every(e => e.type === 'mission' && e.weekKey === weekKey(a.now())));
@@ -151,7 +142,8 @@ test('last week\u2019s winner gets one pass, once, and can hand a chore back', a
   const mine = weekly.missionIds[0];
   await assert.rejects(b.usePass(mine), { code: 'no-pass' });
   await a.usePass(mine);
-  await assert.rejects(a.usePass(weekly.missionIds[1]), { code: 'no-pass' });
+  const another = await a.captureChore('feed the cat', { repeat: { every: 1, unit: 'day' }, rotate: true, firstUp: 'p0' });
+  await assert.rejects(a.usePass(another.missionIds[0]), { code: 'no-pass' }, 'one pass per win');
   const m = await a.db.get(a.H(`missions/${mine}`));
   assert.equal(m.status, 'open');
   assert.equal(m.passedBy, 'p0');
@@ -190,7 +182,7 @@ test('repeating chores come back on schedule and rotate', async () => {
   assert.equal(made, first.length);
   assert.equal(await c.ensureRepeats(), 0, 'another device does not duplicate');
   const round2 = await a.db.query(a.H('missions'), [['choreId', '==', choreId], ['active', '==', true]]);
-  assert.equal(round2.length, first.length, 'unfinished steps retire instead of piling up');
+  assert.equal(round2.length, first.length, 'last round\u2019s unfinished mission retires instead of piling up');
   assert.ok(round2.every(m => m.claimedBy === 'p1'));
 
   // p2 calls ceasefire: the rotation skips them
@@ -257,7 +249,7 @@ test('verification: photo waits for 2 thumbs-up, then is deleted', async () => {
   const { missionIds } = await a.captureChore('scrub the oven');
   const r = await a.complete(missionIds[0], { photo: 'data:image/jpeg;base64,AAAA' });
   assert.equal(r.pending, true);
-  assert.equal(r.earned.total, 3, 'points land straight away');
+  assert.equal(r.earned.total, 9, 'points land straight away'); // L × dread 3
   assert.ok(await b.photo(missionIds[0]));
   await assert.rejects(a.approve(missionIds[0]), { code: 'own' });
   assert.equal(await b.approve(missionIds[0]), false);
@@ -300,14 +292,14 @@ test('a tied challenge goes to the player who did the chore', async () => {
   await a.complete(missionIds[0]);
   await b.challenge(missionIds[0]);
   assert.equal(await c.vote(missionIds[0], 'fair'), 'fair');
-  assert.equal((await totalsNow(a)).p0, 3);
+  assert.equal((await totalsNow(a)).p0, 9);
 });
 
 test('one challenge per player per week', async () => {
   const { players } = await squad(3);
   const [a, b] = players;
   await a.setVerification(true);
-  const { missionIds } = await a.captureChore('clean the bathroom');
+  const missionIds = [(await a.captureChore('clean the bathroom')).missionIds[0], (await a.captureChore('mop the floor')).missionIds[0]];
   await a.complete(missionIds[0]);
   await a.complete(missionIds[1]);
   await b.challenge(missionIds[0]);

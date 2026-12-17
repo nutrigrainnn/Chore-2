@@ -5,7 +5,7 @@ import { CONFIG } from '../config.js';
 import { weekKey, prevWeekKey, addPeriod, DAY } from '../core/time.js';
 import { earnedPoints, isRaidable } from '../core/points.js';
 import { weeklyTotals, ranking, hasCatchUp, weekWinners } from '../core/scores.js';
-import { breakDown } from '../core/breakdown.js';
+import { planChore } from '../core/chore.js';
 import {
   validRepeat, nextDueAfter, nextAssignee, favourAction,
   onCeasefire, canCallCeasefire, approvalsNeeded, challengeResult,
@@ -199,7 +199,7 @@ export class Game {
    * comes back on schedule; with `rotate` it's assigned to players in turn.
    */
   async captureChore(text, { repeat = null, rotate = false, firstUp = null } = {}) {
-    const plan = breakDown(text);
+    const plan = planChore(text);
     if (!plan) throw new GameError('empty', 'Type a chore first.');
     if (!validRepeat(repeat)) throw new GameError('bad-repeat', 'That repeat schedule doesn\u2019t work.');
     const h = await this.db.get(this.H());
@@ -223,7 +223,7 @@ export class Game {
           assignee ? { status: 'claimed', claimedBy: assignee, assigned: true } : {}));
       });
     });
-    return { choreId, missionIds: ids, steps: plan.steps.length, template: plan.template };
+    return { choreId, missionIds: ids };
   }
 
   available(h) {
@@ -244,7 +244,7 @@ export class Game {
         if (!chore || chore.paused || !chore.repeating || chore.nextDue > now) return;
         const h = await tx.get(this.H());
         const assignee = chore.rotate ? nextAssignee(h.memberIds, chore.lastAssignee, this.available(h)) : null;
-        // Last round's unfinished steps quietly retire: no backlog, no guilt.
+        // Last round's unfinished mission quietly retires: no backlog, no guilt.
         for (const m of leftovers) {
           if (m.status === 'open' || m.status === 'claimed') tx.update(this.H(`missions/${m.id}`), { status: 'retired', active: false });
         }

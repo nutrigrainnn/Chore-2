@@ -22,7 +22,7 @@ export const DONE_LINES = [
 ];
 
 export const CLEARED_LINES = [
-  'Whole chore cleared! The squad salutes you.', 'Chore cleared. That\u2019s how it\u2019s done.', 'Every step done. Legend.',
+  'Whole chore cleared! The squad salutes you.', 'Chore cleared. That\u2019s how it\u2019s done.', 'Done and dusted. Legend.',
 ];
 
 export function doneLine(seed) { return pick(DONE_LINES, seed); }

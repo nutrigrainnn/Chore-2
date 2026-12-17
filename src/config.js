@@ -72,6 +72,5 @@ export const CONFIG = Object.freeze({
 
   missions: {
     titleMaxLength: 80,
-    maxStepsPerChore: 8,
   },
 });
