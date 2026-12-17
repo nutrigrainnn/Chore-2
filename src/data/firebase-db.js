@@ -5,7 +5,7 @@
 export function createFirebaseDb(sdk, config, { emulator = null, name = undefined } = {}) {
   const app = sdk.initializeApp(config, name);
   const auth = sdk.getAuth(app);
-  const fs = sdk.initializeFirestore(app, emulator ? {} : { localCache: sdk.persistentLocalCache?.() });
+  const fs = sdk.initializeFirestore(app, emulator || !sdk.persistentLocalCache ? {} : { localCache: sdk.persistentLocalCache({ tabManager: sdk.persistentMultipleTabManager() }) });
   if (emulator) {
     sdk.connectFirestoreEmulator(fs, emulator.host, emulator.firestorePort);
     sdk.connectAuthEmulator(auth, `http://${emulator.host}:${emulator.authPort}`, { disableWarnings: true });

@@ -158,6 +158,9 @@ export class Game {
     const missions = new Map();
     for (const m of [...raw.doneThisWeek, ...raw.active]) missions.set(m.id, m);
     const favourCutoff = now - CONFIG.favours.openForDays * DAY;
+    const lastKey = prevWeekKey(wk);
+    const lastTotals = weeklyTotals(raw.ledger, lastKey, memberIds);
+    const beforeTotals = weeklyTotals(raw.ledger, prevWeekKey(lastKey), memberIds);
     return {
       ready: true,
       now, weekKey: wk, uid: this.uid, hid: this.hid,
@@ -172,6 +175,8 @@ export class Game {
       passes: raw.passes,
       verification: Boolean(h.settings?.verification),
       approvalsNeeded: approvalsNeeded(memberIds.length),
+      lastWeek: { key: lastKey, totals: lastTotals, winners: weekWinners(lastTotals, beforeTotals) },
+      tourDone: Boolean(h.tourDone?.[this.uid]),
     };
   }
 
@@ -396,6 +401,7 @@ export class Game {
       tx.update(this.H(`passes/${pid}`), { usedOn: mid, usedAt: now });
       tx.update(this.H(`missions/${mid}`), { status: 'open', claimedBy: null, assigned: false, passedBy: uid, openedAt: now, raided: false });
     });
+    return true;
   }
 
   /* ---------------- favours ---------------- */
@@ -437,6 +443,7 @@ export class Game {
       // Your assigned chores go back to the squad. No penalty.
       for (const m of mine) if (m.status === 'claimed') tx.update(this.H(`missions/${m.id}`), { status: 'open', claimedBy: null, assigned: false, raided: false });
     });
+    return true;
   }
 
   async endCeasefire() {
