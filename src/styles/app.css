@@ -55,7 +55,22 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .prize-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
 .prize-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); font-weight: 700; }
 .prize-got { text-decoration: line-through; opacity: 0.75; }
-.prize-line { margin: 0; font-size: var(--fs-sm); }
+.prize-panel {
+  display: flex; flex-direction: column; gap: var(--sp-3);
+  background: var(--surface); border: var(--border) solid var(--c-ink); border-radius: var(--r-lg);
+  box-shadow: var(--sh-md); padding: var(--sp-3);
+}
+.prize-head { display: flex; align-items: center; gap: var(--sp-3); }
+.prize-how { margin: 2px 0 0; font-size: var(--fs-sm); color: var(--muted); }
+.prize-stickers { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.prize-sticker {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 14px;
+  background: var(--c-sun); color: var(--on-colour); border: var(--border) solid var(--c-ink);
+  border-radius: var(--r-pill); box-shadow: var(--sh-sm); font-weight: 700; overflow-wrap: anywhere;
+}
+.prize-sticker:nth-child(even) { transform: rotate(-1.5deg); }
+.prize-sticker:nth-child(odd) { transform: rotate(1deg); }
+.prize-sticker--pass { background: var(--c-sky); }
 .prize-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
 .prize-text { font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
 .banner-icon {

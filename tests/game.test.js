@@ -45,18 +45,34 @@ async function totalsNow(g) {
   return weeklyTotals(await ledger(g), weekKey(g.now()), h.memberIds);
 }
 
-test('create a squad, join by code, and start with a quick win', async () => {
+test('create a squad and join by code: a clean board, no example chore', async () => {
   const { players, code } = await squad(2);
   const [a, b] = players;
   assert.equal(a.hid, b.hid);
   assert.match(code, /^[A-Z2-9]{6}$/);
   const s = await stateOf(b);
   assert.equal(s.members.length, 2);
-  const quick = s.missions.find(m => m.claimedBy === b.uid);
-  assert.equal(quick.title, 'Put one thing back where it lives');
-  const r = await b.complete(quick.id);
-  assert.equal(r.earned.total, 1);
+  assert.equal(s.missions.length, 0);
+  // First win: add a chore and finish it.
+  const { missionIds: [id] } = await b.captureChore('water the plants');
+  assert.equal((await b.complete(id)).earned.total, 1); // S × dread 1
   assert.deepEqual(await totalsNow(a), { p0: 0, p1: 1 });
+});
+
+test('the old example chore is cleared from existing squads unless it was done', async () => {
+  const { players } = await squad(2);
+  const [a, b] = players;
+  const example = (uid) => ({ choreId: null, choreTitle: 'Quick win', title: 'Put one thing back where it lives', order: 0, effort: 'S', dread: 1,
+    status: 'claimed', claimedBy: uid, assigned: true, raided: false, createdAt: 1, openedAt: 1, active: true, doneWeek: null, passedBy: null });
+  const ida = await a.db.add(a.H('missions'), example('p0'));
+  const idb = await a.db.add(a.H('missions'), example('p1'));
+  await b.complete(idb);
+  const keep = await a.captureChore('mop the floor');
+  assert.equal(await a.removeExampleMission(), 1);
+  assert.equal(await a.db.get(a.H(`missions/${ida}`)), null);
+  assert.equal((await a.db.get(a.H(`missions/${idb}`))).status, 'done', 'a done one stays: it counts in the scores');
+  assert.ok(await a.db.get(a.H(`missions/${keep.missionIds[0]}`)));
+  assert.equal(await a.removeExampleMission(), 0);
 });
 
 test('a returning player finds their squad again', async () => {

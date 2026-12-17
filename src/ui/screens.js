@@ -72,16 +72,11 @@ function scoreboard(ctx) {
   const rank = Object.fromEntries(state.ranking.map(r => [r.uid, r.rank]));
   const lastWin = state.lastWeek.winners;
   let lastLine = null;
-  if (state.members.length === 1) {
-    const prev = state.lastWeek.totals[state.uid] ?? 0;
-    lastLine = `Last week you scored ${prev}. Beat it to win a pass.`;
-  } else if (lastWin.length) {
+  if (state.members.length > 1 && lastWin.length) {
     const won = state.passes.find(p => lastWin.includes(p.uid))?.prizes ?? [];
     lastLine = `Last week: ${lastWin.map(u => nameOf(state, u)).join(' & ')} won the pass${won.length ? ` + ${won.join(', ')}` : ''}.`;
   }
-  const prizeLine = state.prizes.length
-    ? el('p', { class: 'prize-line' }, el('strong', {}, 'Win this week: '), ['a pass', ...state.prizes.map(p => p.text)].join(' \u00b7 '))
-    : null;
+
   return el('section', { class: 'panel scoreboard', 'aria-labelledby': 'sb-title', 'data-tour': 'scoreboard' },
     el('h2', { id: 'sb-title', class: 'visually-hidden' }, 'This week\u2019s scores'),
     el('ol', { class: 'bars' }, state.members.map(m => {
@@ -93,8 +88,27 @@ function scoreboard(ctx) {
         el('span', { class: 'bar-tag' }, m.onCeasefire ? 'ceasefire' : state.members.length > 1 ? ['1st', '2nd', '3rd'][rank[m.uid] - 1] ?? `${rank[m.uid]}th` : 'this week'));
     })),
     el('p', { class: 'sarge' }, standingLine(state)),
-    prizeLine,
     lastLine && el('p', { class: 'section-note', style: 'margin:0' }, lastLine));
+}
+
+/** What the week's winner gets: the pass plus the squad's own prizes. */
+function prizePanel(ctx) {
+  const { state } = ctx;
+  const solo = state.members.length === 1;
+  const prev = state.lastWeek.totals[state.uid] ?? 0;
+  const how = !solo ? 'Most points by Sunday night wins:'
+    : prev ? `Beat last week\u2019s ${prev} points to win:` : 'Score any points this week to win:';
+  return el('section', { class: 'prize-panel', 'aria-labelledby': 'prize-title', 'data-tour': 'prize' },
+    el('div', { class: 'prize-head' },
+      el('div', { class: 'banner-icon', 'aria-hidden': 'true' }, icon('crown', 26)),
+      el('div', {},
+        el('h2', { id: 'prize-title', class: 'display section-title' }, 'This week\u2019s prize'),
+        el('p', { class: 'prize-how' }, how))),
+    el('ul', { class: 'prize-stickers' },
+      el('li', { class: 'prize-sticker prize-sticker--pass' }, icon('pass', 18), 'A pass: skip a chore next week'),
+      state.prizes.map(p => el('li', { class: 'prize-sticker' }, p.text))),
+    el('button', { class: 'linkish', type: 'button', style: 'align-self:flex-start', onClick: () => ctx.go.prizes() },
+      state.prizes.length ? 'Change the prizes' : 'Add your own prize'));
 }
 
 function section(title, note, items, opts = {}) {
@@ -155,10 +169,13 @@ export function hqScreen(ctx) {
     ctx.demoNote,
     scoreboard(ctx),
     banners,
+    prizePanel(ctx),
     section('Needs your thumbs-up', 'Check it, then thumbs-up or challenge.', needsMe.map(m => missionCard(ctx, m))),
     section('Your missions', null, mine.map(m => missionCard(ctx, m)), {
       always: true, tour: 'mine',
-      empty: el('p', { class: 'section-note' }, 'Nothing on your plate. Grab one below or add a chore.'),
+      empty: el('p', { class: 'section-note' }, ms.some(m => m.status === 'open')
+        ? 'Nothing on your plate. Grab one below, or add a chore.'
+        : 'Nothing here yet. Type a chore in the bar at the bottom (try \u201ctake out the bins\u201d), then tap Done when it\u2019s done.'),
     }),
     section('Up for grabs', 'Tap Done to claim and finish in one go.', open.map(m => missionCard(ctx, m)), { tour: 'open' }),
     section('Squad\u2019s on it', null, theirs.map(m => missionCard(ctx, m, { quiet: true }))),

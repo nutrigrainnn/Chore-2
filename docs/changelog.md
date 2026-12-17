@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-17: Prizes on HQ, no example chore
+
+- **HQ shows this week's prize** right under the scoreboard: the pass plus any custom prizes, as stickers. "Add your own prize" jumps to the prizes card in Squad.
+- **No example chore.** New squads start with an empty board and a hint to add a chore in the bar at the bottom. The old "Put one thing back where it lives" mission is cleared from existing squads automatically (unless it was already done, since it counts in the scores).
+- The intro tour no longer says chores get broken into steps, and its prize stop now points at the new prize panel.
+
 ## 2026-12-17: Google sign-in, notifications when closed, one mission per chore
 
 - **No more breaking chores into steps.** Each chore is one mission. Effort and dread are guessed from the words (tap the mission to change them).

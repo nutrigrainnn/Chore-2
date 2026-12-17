@@ -98,6 +98,7 @@ async function housekeeping() {
   if (!game?.hid || Date.now() - lastHousekeeping < 60_000) return;
   lastHousekeeping = Date.now();
   await run(async () => {
+    await game.removeExampleMission();
     const made = await game.ensureRepeats();
     const { winners, newPasses } = await game.settleWeek();
     for (const pid of newPasses) push.event('won', pid);
@@ -341,6 +342,16 @@ function setTab(tab, focus = true) {
 window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if (TABS.includes(t)) setTab(t); });
 
 const go = {
+  /** Open the Squad tab at the prizes card. */
+  prizes() {
+    history.pushState(null, '', '#squad');
+    setTab('squad');
+    requestAnimationFrame(() => {
+      const card = document.querySelector('[data-tour="prizes"]');
+      card?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      document.getElementById('prize-new')?.focus({ preventScroll: true });
+    });
+  },
   sheet(s) { ui.sheet = s; ui.confirmDelete = null; render(); if (s) requestAnimationFrame(() => document.querySelector('.sheet')?.focus()); },
 };
 

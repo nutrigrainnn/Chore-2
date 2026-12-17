@@ -4,13 +4,13 @@ import { el } from './dom.js';
 
 export const TOUR = [
   { tab: 'hq', target: '[data-tour="mine"]', title: 'Welcome to HQ',
-    body: 'This is home base. Your first mission is right here: after this quick tour, tap Done on it to bank your first points.' },
+    body: 'This is home base. Your missions live here. Add a chore in the bar at the bottom, then tap Done to bank your first points.' },
   { tab: 'hq', target: '[data-tour="scoreboard"]', title: 'The scoreboard',
     body: 'Every mission earns points. Dreaded jobs are worth more. Most points by Sunday night wins the week.' },
   { tab: 'hq', target: '[data-tour="capture"]', title: 'Add a chore',
-    body: 'Type or say anything, like \u201cclean the kitchen\u201d. It gets broken into bite-size missions anyone can grab.' },
-  { tab: 'hq', target: null, title: 'The prize: a pass',
-    body: 'Win the week and you get a pass: next week, hand one of your chores back to the squad. Add your own prizes too, in Squad.' },
+    body: 'Type or say anything, like \u201cclean the kitchen\u201d. It becomes a mission anyone can grab. Tap it to change the effort and dread.' },
+  { tab: 'hq', target: '[data-tour="prize"]', title: 'The prize',
+    body: 'Win the week and you get a pass: next week, hand one of your chores back to the squad. Add your own prizes too, like \u201cpicks the takeaway\u201d.' },
   { tab: 'chores', target: '[data-tour="repeat-form"]', title: 'Repeating chores',
     body: 'Bins, dishes, laundry: set them up once. They come back on schedule and can take turns around the squad.' },
   { tab: 'favours', target: '[data-tour="favour-form"]', title: 'Favours',

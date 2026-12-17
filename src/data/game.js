@@ -65,12 +65,19 @@ export class Game {
     return { name, colour, joinedAt: this.now(), ceasefireUntil: 0, ceasefires: [], challenges: [] };
   }
 
-  starterMission(uid) {
-    return {
-      choreId: null, choreTitle: 'Quick win', title: 'Put one thing back where it lives', order: 0,
-      effort: 'S', dread: 1, status: 'claimed', claimedBy: uid, assigned: true, raided: false,
-      createdAt: this.now(), openedAt: this.now(), active: true, doneWeek: null, passedBy: null,
-    };
+  /**
+   * Squads made before the example chore was dropped still have it. Clear it
+   * away unless it was already done (done ones stay: they're in the scores).
+   */
+  async removeExampleMission() {
+    const left = await this.db.query(this.H('missions'), [['choreTitle', '==', 'Quick win'], ['active', '==', true]]);
+    let removed = 0;
+    for (const m of left) {
+      if (m.choreId !== null || !['open', 'claimed'].includes(m.status)) continue;
+      await this.db.delete(this.H(`missions/${m.id}`));
+      removed++;
+    }
+    return removed;
   }
 
   async createHousehold({ householdName, playerName }) {
@@ -91,7 +98,6 @@ export class Game {
         });
         tx.set(`codes/${code}`, { householdId: hid });
         tx.set(`users/${uid}`, { householdId: hid });
-        tx.set(`households/${hid}/missions/${this.db.newId()}`, this.starterMission(uid));
         return true;
       });
       if (ok) { this.hid = hid; return { hid, code }; }
@@ -121,7 +127,6 @@ export class Game {
         [`members.${uid}`]: this.newMember(name, colour),
       });
       tx.set(`users/${uid}`, { householdId: hid });
-      tx.set(`households/${hid}/missions/${this.db.newId()}`, this.starterMission(uid));
     });
     this.hid = hid;
     return { hid };
