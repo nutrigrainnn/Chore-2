@@ -201,7 +201,6 @@ export function hqScreen(ctx) {
     ctx.demoNote,
     scoreboard(ctx),
     banners,
-    prizePanel(ctx),
     section('Needs your thumbs-up', 'Check it, then thumbs-up or challenge.', needsMe.map(m => missionCard(ctx, m))),
     section('Your missions', null, mine.map(m => missionCard(ctx, m)), {
       always: true, tour: 'mine',
@@ -213,6 +212,7 @@ export function hqScreen(ctx) {
     section('Squad\u2019s on it', null, theirs.map(m => missionCard(ctx, m, { quiet: true }))),
     section('Waiting for a thumbs-up', null, waiting.map(m => missionCard(ctx, m, { quiet: true }))),
     section('Done this week', null, done.map(m => missionCard(ctx, m, { quiet: true }))),
+    prizePanel(ctx),
     dispatches(ctx));
 }
 

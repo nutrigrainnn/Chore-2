@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-17: Missions first on HQ
+
+- The mission lists now come straight after the scoreboard. The prize shop sits below them, above Dispatches.
+
 ## 2026-12-17: Leave a squad
 
 - **Squad → Leave the squad.** Tap Leave squad, then confirm. You go back to the welcome screen to start or join another squad, and you can rejoin the old one with its code.
