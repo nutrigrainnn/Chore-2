@@ -7,7 +7,9 @@
 - `server.js`: dependency-free static server for Railway. It only serves `index.html`, `src/` and `assets/`, with security headers and a `/healthz` check.
 - Tests for points and for the server's file rules (`npm test`, 8 passing).
 
-**For you to decide:** the backend for multi-device play (before phase 5).
+- Deployed to Railway (project `chore-warfare`, service `web`): https://web-production-4a6852f1.up.railway.app. Settings in `railway.json`.
+
+**For you to decide:** the backend for multi-device play (before phase 5). The code isn't on GitHub yet: connect GitHub and name a repo so it can be pushed and Railway can redeploy on every push.
 
 ## 2026-12-17: Project start
 

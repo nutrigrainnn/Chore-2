@@ -13,6 +13,8 @@ npm test
 
 ## Deploy
 
-Railway runs `npm start`; it reads the port from `PORT`. Health check: `/healthz`.
+Hosted on Railway (project `chore-warfare`, service `web`): https://web-production-4a6852f1.up.railway.app
+
+Railway runs `npm start` and reads the port from `PORT`. Settings are in `railway.json` (health check: `/healthz`).
 
 See `CLAUDE.md` for the brief, `docs/plan.md` for the plan and `docs/changelog.md` for what has changed.
