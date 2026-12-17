@@ -13,7 +13,7 @@ Fresh build. The earlier task-breakdown app no longer exists, so there is no aud
 
 | # | Phase | What you can do at the end |
 |---|-------|----------------------------|
-| 1 | Art direction | Pick one of three directions (mockups on the design canvas) |
+| 1 | Art direction | **Done:** Toy army chosen |
 | 2 | Tokens and core components | See MissionCard, Scoreboard, RewardTile, LootCrate and TreatyModal in the chosen look, light and dark |
 | 3 | Households, players, ledger | Create a household, add players, enforce the 2-player free limit and 8-player cap |
 | 4 | Missions board | Capture a chore, break it into missions, claim and complete them with instant feedback |
@@ -34,10 +34,14 @@ The points ledger and the player-count check are built in phase 3, because score
 - On approval the photo is **deleted**; only the approval record stays.
 - Any other player can **challenge** it as not up to spec instead (limit per week in config). A challenged photo is kept until the challenge is resolved, then deleted.
 
+## Decided
+
+- **Art direction:** Toy army.
+- **Challenged photos:** the household votes; a tie goes to the player who did the chore.
+- **Hosting:** Railway, deploying from GitHub.
+
 ## Decisions needed
 
-1. **Art direction:** pick one of the three on the design canvas.
-2. **Backend for multi-device play** (before phase 5). Options include Supabase, Firebase or a small custom server. This is a major dependency, so I won't add one without your OK.
-3. **AI breakdown.** A browser page can't keep an AI API key secret, so the breakdown needs a server. Until there is a backend, I'll use built-in templates for common chores ("clean the kitchen" → standard steps) plus manual steps.
-4. **Challenged photos:** who resolves a challenge? My default: the household votes, and a tie goes to the player who did the chore (no shame).
-5. **Prices:** NZD placeholders in config (NZ$7.99 a month, NZ$59.99 a year, NZ$149 lifetime, 14-day trial).
+1. **Backend for multi-device play** (before phase 5). Options include Supabase, Firebase or a small custom server. This is a major dependency, so I won't add one without your OK.
+2. **AI breakdown.** A browser page can't keep an AI API key secret, so the breakdown needs a server. Until there is a backend, I'll use built-in templates for common chores ("clean the kitchen" → standard steps) plus manual steps.
+3. **Prices:** NZD placeholders in config (NZ$7.99 a month, NZ$59.99 a year, NZ$149 lifetime, 14-day trial).

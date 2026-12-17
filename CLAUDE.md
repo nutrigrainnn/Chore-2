@@ -247,6 +247,9 @@ These are possible later premium extras: theme skins, extra season modes and adv
 - **Platform:** web (HTML/CSS/JS) for now. Native platforms undecided.
 - **Household size cap:** 8 players (in config).
 - **Prices:** placeholder prices in NZD, in config (see `src/config.js`).
+- **Art direction:** Toy army / tabletop (chunky shapes, thick outlines, bold flat colours, tokens). Fonts: Bungee (headings) and Lexend (body). Tokens in `src/styles/tokens.css`.
+- **Hosting:** Railway, deployed from GitHub. `npm start` runs `server.js`, a dependency-free static server.
+- **Challenged proof photos:** the household votes; a tie goes to the player who did the chore.
 - **Proof photos:** a photo is stored only until it is approved by 2 other players (or by every other player, if fewer than 2), then deleted. Any other player can challenge it as not up to spec instead; a challenged photo is kept until the challenge is resolved.
 
 ## Open questions (ask me, don't assume)

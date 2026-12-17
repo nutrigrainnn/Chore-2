@@ -1,0 +1,103 @@
+/* Chore Warfare design tokens: Toy army direction.
+   Chunky shapes, thick outlines, bold flat colours, hard offset shadows.
+   Text on coloured blocks is always ink (dark), never white, to keep AA contrast. */
+
+@font-face {
+  font-family: 'Bungee';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../../assets/fonts/bungee-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Bungee';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../../assets/fonts/bungee-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Lexend';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../../assets/fonts/lexend-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Lexend';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../../assets/fonts/lexend-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+:root {
+  /* Palette */
+  --c-ink: #1C1A17;
+  --c-cream: #FFF4DC;
+  --c-white: #FFFFFF;
+  --c-sky: #4A90D9;
+  --c-tomato: #E4572E;
+  --c-tomato-soft: #FFE3D9;
+  --c-sun: #F5B700;
+  --c-grass: #5DB35F;
+
+  /* Roles (light) */
+  --bg: var(--c-cream);
+  --surface: var(--c-white);
+  --text: var(--c-ink);
+  --line: var(--c-ink);
+  --shadow-ink: var(--c-ink);
+  --on-colour: var(--c-ink);   /* text on any coloured block */
+  --focus: #2F6DB5;
+  --danger-soft: var(--c-tomato-soft);
+
+  /* Type */
+  --font-display: 'Bungee', 'Arial Black', sans-serif;
+  --font-body: 'Lexend', 'Trebuchet MS', sans-serif;
+  --fs-xs: 0.8125rem;  /* 13 */
+  --fs-sm: 0.875rem;   /* 14 */
+  --fs-md: 1rem;       /* 16 */
+  --fs-lg: 1.25rem;    /* 20 */
+  --fs-xl: 1.75rem;    /* 28 */
+  --fs-xxl: 2.5rem;    /* 40 */
+
+  /* Spacing (4 px steps) */
+  --sp-1: 4px;  --sp-2: 8px;  --sp-3: 12px; --sp-4: 16px;
+  --sp-5: 20px; --sp-6: 24px; --sp-8: 32px;
+
+  /* Shape */
+  --border: 3px;
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 16px;
+  --r-pill: 999px;
+
+  /* Hard offset shadows (no soft blur, by design) */
+  --sh-sm: 3px 3px 0 var(--shadow-ink);
+  --sh-md: 4px 4px 0 var(--shadow-ink);
+  --sh-lg: 5px 5px 0 var(--shadow-ink);
+
+  /* Touch */
+  --tap: 48px;
+
+  /* Motion */
+  --t-press: 80ms;
+  --t-pop: 260ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #17150F;
+    --surface: #262219;
+    --text: #FFF4DC;
+    --line: #FFF4DC;
+    --shadow-ink: #000000;
+    --danger-soft: #4A2418;
+    --focus: #8DBEF2;
+  }
+}

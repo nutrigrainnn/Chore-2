@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-17: Toy army look and first deployable build
+
+- Picked the Toy army direction. Added design tokens (`src/styles/tokens.css`) with light and dark mode, and self-hosted Bungee and Lexend fonts (licences in `assets/fonts/`, listed in `CREDITS.md`).
+- First HQ screen (`index.html`): scoreboard, wishlist bar, missions you can claim and complete with instant points, treaty strip and a capture bar. Sample data only; nothing is saved yet.
+- `server.js`: dependency-free static server for Railway. It only serves `index.html`, `src/` and `assets/`, with security headers and a `/healthz` check.
+- Tests for points and for the server's file rules (`npm test`, 8 passing).
+
+**For you to decide:** the backend for multi-device play (before phase 5).
+
 ## 2026-12-17: Project start
 
 - Fresh build in plain HTML, CSS and JavaScript (the old app no longer exists).

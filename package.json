@@ -1,0 +1,14 @@
+{
+  "name": "chore-warfare",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Chore battles for ADHD households.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test \"tests/**/*.test.js\""
+  }
+}
