@@ -10,7 +10,8 @@
   "scripts": {
     "start": "node server.js",
     "test": "TZ=Pacific/Auckland node --test \"tests/*.test.js\"",
-    "test:rules": "firebase emulators:exec --only firestore,auth --project demo-chore-warfare \"TZ=Pacific/Auckland node --test tests/firebase/*.test.js\""
+    "test:rules": "firebase emulators:exec --only firestore,auth --project demo-chore-warfare \"TZ=Pacific/Auckland node --test --test-concurrency=1 tests/firebase/*.test.js\"",
+    "vendor": "esbuild tools/firebase-entry.js --bundle --format=esm --minify --legal-comments=eof --target=es2022 --outfile=src/vendor/firebase.js"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^5.0.2",

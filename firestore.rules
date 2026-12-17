@@ -1,0 +1,98 @@
+rules_version = '2';
+
+// Chore Warfare security rules.
+// Trust model: people in the same household trust each other (it's a family
+// game), so members can change household data. Outsiders can only join by
+// invite code, and nobody can rewrite the points ledger.
+// MAX_PLAYERS below must match CONFIG.household.maxPlayers in src/config.js.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function householdPath(hid) { return /databases/$(database)/documents/households/$(hid); }
+    function isMember(hid) { return signedIn() && me() in get(householdPath(hid)).data.memberIds; }
+    function isMemberAfter(hid) { return signedIn() && me() in getAfter(householdPath(hid)).data.memberIds; }
+    function maxPlayers() { return 8; }
+
+    // Which household this player is in.
+    match /users/{uid} {
+      allow get: if signedIn() && me() == uid;
+      allow create, update: if signedIn() && me() == uid
+        && request.resource.data.keys().hasOnly(['householdId'])
+        && isMemberAfter(request.resource.data.householdId);
+      allow delete: if signedIn() && me() == uid;
+    }
+
+    // Invite code → household. Readable one code at a time, never listed.
+    match /codes/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['householdId'])
+        && getAfter(householdPath(request.resource.data.householdId)).data.code == code
+        && isMemberAfter(request.resource.data.householdId);
+      allow update, delete: if false;
+    }
+
+    match /households/{hid} {
+      // Household ids are long and random and only handed out via a code.
+      allow get: if signedIn();
+      allow list: if false;
+
+      allow create: if signedIn()
+        && request.resource.data.memberIds == [me()]
+        && request.resource.data.createdBy == me()
+        && request.resource.data.members.keys().hasOnly([me()])
+        && getAfter(/databases/$(database)/documents/codes/$(request.resource.data.code)).data.householdId == hid;
+
+      // Members can change settings and their own details, but not who's in it.
+      allow update: if isMember(hid)
+        && request.resource.data.memberIds == resource.data.memberIds
+        && request.resource.data.code == resource.data.code
+        && request.resource.data.createdBy == resource.data.createdBy;
+
+      // Joining: an outsider may add only themselves, up to the cap.
+      allow update: if signedIn() && !(me() in resource.data.memberIds)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'members'])
+        && request.resource.data.memberIds == resource.data.memberIds.concat([me()])
+        && request.resource.data.memberIds.size() <= maxPlayers()
+        && request.resource.data.members.diff(resource.data.members).affectedKeys().hasOnly([me()]);
+
+      allow delete: if false;
+
+      // Points: append-only. Entries can be added, never edited or removed.
+      match /ledger/{id} {
+        allow read: if isMember(hid);
+        allow create: if isMemberAfter(hid)
+          && request.resource.data.points is int
+          && request.resource.data.points >= -100 && request.resource.data.points <= 100
+          && request.resource.data.uid in getAfter(householdPath(hid)).data.memberIds
+          && request.resource.data.by == me();
+        allow update, delete: if false;
+      }
+
+      match /favours/{id} {
+        allow read: if isMember(hid);
+        allow create: if isMemberAfter(hid) && request.resource.data.from == me();
+        allow update: if isMember(hid) && request.resource.data.from == resource.data.from;
+        allow delete: if false;
+      }
+
+      // Proof photos: small, and deleted once approved.
+      match /proofs/{id} {
+        allow read, delete: if isMember(hid);
+        allow create: if isMemberAfter(hid)
+          && request.resource.data.by == me()
+          && request.resource.data.data is string
+          && request.resource.data.data.size() < 260000;
+        allow update: if false;
+      }
+
+      match /{coll}/{id} {
+        allow read: if isMember(hid) && coll in ['missions', 'chores', 'passes'];
+        allow write: if isMemberAfter(hid) && coll in ['missions', 'chores', 'passes'];
+      }
+    }
+  }
+}

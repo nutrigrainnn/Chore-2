@@ -1,0 +1,59 @@
+// The real game code against the Firebase emulators, with security rules on:
+// two players on separate "devices" play a short game.
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import * as app from 'firebase/app';
+import * as auth from 'firebase/auth';
+import * as firestore from 'firebase/firestore';
+import { createFirebaseDb } from '../../src/data/firebase-db.js';
+import { Game } from '../../src/data/game.js';
+import { DAY } from '../../src/core/time.js';
+
+const sdk = { ...app, ...auth, ...firestore };
+const config = { apiKey: 'demo-key', projectId: 'demo-chore-warfare', authDomain: 'demo-chore-warfare.firebaseapp.com' };
+const emulator = { host: '127.0.0.1', firestorePort: 8085, authPort: 9099 };
+const dbs = [];
+const clock = { t: Date.now() };
+
+async function device(name) {
+  const db = createFirebaseDb(sdk, config, { emulator, name });
+  dbs.push(db);
+  const g = new Game(db, { now: () => clock.t });
+  await g.init();
+  return g;
+}
+
+after(async () => { for (const d of dbs) await d.terminate(); });
+
+test('two players play a game through Firebase with the rules on', async () => {
+  const ari = await device('ari');
+  const bo = await device('bo');
+  assert.notEqual(ari.uid, bo.uid);
+
+  const { code } = await ari.createHousehold({ householdName: 'Flat 4', playerName: 'Ari' });
+  await bo.joinHousehold({ code, playerName: 'Bo' });
+
+  const seen = await new Promise((resolve, reject) => {
+    const un = bo.watch((s) => { if (s.members?.length === 2) { setTimeout(un, 0); resolve(s); } }, reject);
+  });
+  assert.deepEqual(seen.members.map(m => m.name).sort(), ['Ari', 'Bo']);
+
+  const { missionIds } = await ari.captureChore('clean the kitchen');
+  await bo.claim(missionIds[0]);
+  await assert.rejects(ari.claim(missionIds[0]), { code: 'taken' });
+  const r = await bo.complete(missionIds[0]);
+  assert.equal(r.earned.total, 1);
+  await ari.complete(missionIds[1]);
+
+  const fid = await bo.askFavour({ title: 'Grab milk', offer: 'I\u2019ll do your dishes' });
+  await ari.favour(fid, 'take');
+
+  await ari.captureChore('take out the bins', { repeat: { every: 1, unit: 'week' }, rotate: true, firstUp: ari.uid });
+
+  clock.t += 7 * DAY;
+  assert.deepEqual(await bo.settleWeek(), [ari.uid]);
+  assert.ok(await ari.ensureRepeats() > 0);
+
+  const again = await device('ari-again');
+  assert.equal(again.uid === ari.uid, false, 'a new device is a new anonymous player');
+});

@@ -2,8 +2,8 @@
 // as memory-db.js. The Firebase SDK is passed in, so the browser can use the
 // vendored bundle and the tests can use the npm package.
 
-export function createFirebaseDb(sdk, config, { emulator = null } = {}) {
-  const app = sdk.initializeApp(config);
+export function createFirebaseDb(sdk, config, { emulator = null, name = undefined } = {}) {
+  const app = sdk.initializeApp(config, name);
   const auth = sdk.getAuth(app);
   const fs = sdk.initializeFirestore(app, emulator ? {} : { localCache: sdk.persistentLocalCache?.() });
   if (emulator) {
