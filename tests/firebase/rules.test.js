@@ -148,3 +148,18 @@ test('push subscriptions: your own to write, the squad\u2019s to read', async ()
   const many = { subs: Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`d${i}`, sub.subs.d1])), at: 1 };
   await assertFails(setDoc(doc(as('alice'), `households/${HID}/push/alice`), many));
 });
+
+test('bought prizes: only the buyer can buy or tick one off, and the price is fixed', async () => {
+  await seed(['alice', 'bob']);
+  const buy = { uid: 'alice', prizeId: 'p1', text: 'Takeaway', price: 20, status: 'owed', at: 1, hadAt: null };
+  await assertFails(setDoc(doc(as('bob'), `households/${HID}/buys/b1`), buy));
+  await assertFails(setDoc(doc(as('mallory'), `households/${HID}/buys/b1`), { ...buy, uid: 'mallory' }));
+  await assertFails(setDoc(doc(as('alice'), `households/${HID}/buys/b1`), { ...buy, status: 'had' }));
+  await assertSucceeds(setDoc(doc(as('alice'), `households/${HID}/buys/b1`), buy));
+  await assertSucceeds(getDocs(collection(as('bob'), `households/${HID}/buys`)));
+  await assertFails(getDocs(collection(as('mallory'), `households/${HID}/buys`)));
+  await assertFails(updateDoc(doc(as('bob'), `households/${HID}/buys/b1`), { status: 'had' }));
+  await assertFails(updateDoc(doc(as('alice'), `households/${HID}/buys/b1`), { price: 1 }));
+  await assertSucceeds(updateDoc(doc(as('alice'), `households/${HID}/buys/b1`), { status: 'had', hadAt: 2 }));
+  await assertFails(deleteDoc(doc(as('alice'), `households/${HID}/buys/b1`)));
+});

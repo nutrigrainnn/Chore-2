@@ -371,29 +371,93 @@ test('turning proof photos off waves through anything waiting, but not a challen
   assert.ok(await a.photo(challenged));
 });
 
-test('custom prizes: the squad adds them, the winner gets them with the pass and ticks them off', async () => {
+test('prize shop: the squad adds priced prizes, anyone buys with saved-up points', async () => {
   const { players, clock } = await squad(2);
   const [a, b] = players;
-  await a.addPrize('  Picks the takeaway ');
-  await b.addPrize('Chooses the movie');
+  const [small, medium, big] = CONFIG.prizes.tiers.map(t => t.price);
+  await a.addPrize('  Picks the takeaway ', small);
+  await b.addPrize('Breakfast in bed', big);
+  await b.addPrize('Chooses the movie'); // default tier
   await assert.rejects(b.addPrize('picks the takeaway'), { code: 'dupe' });
   await assert.rejects(a.addPrize('   '), { code: 'empty' });
-  const s = await stateOf(b);
-  assert.deepEqual(s.prizes.map(p => p.text), ['Picks the takeaway', 'Chooses the movie']);
-  await b.removePrize(s.prizes[1].id);
-  for (let i = 0; i < CONFIG.prizes.max - 1; i++) await a.addPrize(`Prize ${i}`);
+  await assert.rejects(a.addPrize('Odd price', 37), { code: 'price' });
+  let s = await stateOf(b);
+  assert.deepEqual(s.prizes.map(p => [p.text, p.price]), [['Picks the takeaway', small], ['Chooses the movie', medium], ['Breakfast in bed', big]], 'cheapest first');
+  const movie = s.prizes[1];
+  await a.setPrizePrice(movie.id, small);
+  await b.removePrize((await stateOf(b)).prizes.find(p => p.text === 'Chooses the movie').id);
+  for (let i = 0; i < CONFIG.prizes.max - 2; i++) await a.addPrize(`Prize ${i}`);
   await assert.rejects(a.addPrize('one too many'), { code: 'limit' });
-  for (let i = 0; i < CONFIG.prizes.max - 1; i++) await a.removePrize((await stateOf(a)).prizes.at(-1).id);
+  for (let i = 0; i < CONFIG.prizes.max - 2; i++) await a.removePrize((await stateOf(a)).prizes.find(p => p.text === `Prize ${i}`).id);
 
-  const c = await a.captureChore('scrub the oven');
-  await a.complete(c.missionIds[0]);
+  s = await stateOf(a);
+  const takeaway = s.prizes.find(p => p.price === small);
+  assert.equal(s.balance, 0);
+  await assert.rejects(a.buyPrize(takeaway.id), { code: 'short' });
+
+  // Earn across two weeks: points carry over.
+  let earnedA = 0;
+  while (earnedA < small / 2) earnedA += (await a.complete((await a.captureChore('scrub the oven')).missionIds[0])).earned.total;
+  clock.t += 7 * DAY;
+  while (earnedA < small) earnedA += (await a.complete((await a.captureChore('scrub the oven')).missionIds[0])).earned.total;
+  s = await stateOf(a);
+  assert.equal(s.balance, earnedA, 'last week\u2019s points are still in the bank');
+  const weekly = s.totals[a.uid];
+
+  const bought = await a.buyPrize(takeaway.id);
+  assert.equal(bought.left, earnedA - small);
+  s = await stateOf(b);
+  assert.equal(s.totals[a.uid], weekly, 'spending never lowers the weekly score');
+  assert.equal(s.buys.length, 1);
+  assert.equal(s.buys[0].uid, a.uid);
+  assert.equal((await stateOf(a)).balance, earnedA - small);
+  await assert.rejects(b.hadPrize(bought.id), { code: 'not-yours' });
+
+  // Refund before you've had it; then buy again and tick it off.
+  await a.refundPrize(bought.id);
+  assert.equal((await stateOf(a)).balance, earnedA);
+  const again = await a.buyPrize(takeaway.id);
+  await a.hadPrize(again.id);
+  await assert.rejects(a.refundPrize(again.id), { code: 'had' });
+  assert.equal((await stateOf(a)).buys.length, 0, 'had prizes leave the list');
+  assert.equal((await stateOf(a)).balance, earnedA - small);
+
+  // The winner still gets the pass, without prizes attached.
   clock.t += 7 * DAY;
   await b.settleWeek();
-  await b.addPrize('Added after the week was settled');
   const [pass] = await a.db.query(a.H('passes'));
-  assert.deepEqual(pass.prizes, ['Picks the takeaway'], 'prizes are locked in when the week is won');
-  await assert.rejects(b.collectPrize(pass.id, 0), { code: 'not-yours' });
-  await a.collectPrize(pass.id, 0);
-  await a.collectPrize(pass.id, 0);
-  assert.deepEqual((await a.db.get(a.H(`passes/${pass.id}`))).collected, [0]);
+  assert.equal(pass.uid, a.uid);
+  assert.equal(pass.prizes, undefined);
+});
+
+test('prize shop: a redo takes the points back out of the bank, and old households open their bank from the ledger', async () => {
+  const { players, store } = await squad(3);
+  const [a, b, c] = players;
+  await b.setVerification(true);
+  const mid = (await a.captureChore('scrub the oven')).missionIds[0];
+  const { earned } = await a.complete(mid);
+  assert.equal((await stateOf(a)).balance, earned.total);
+  await b.challenge(mid);
+  await b.vote(mid, 'redo');
+  await c.vote(mid, 'redo');
+  assert.equal((await stateOf(a)).balance, 0);
+  await b.setVerification(false);
+
+  // A household from before the shop: no running totals yet.
+  await a.complete((await a.captureChore('scrub the oven')).missionIds[0]);
+  const raw = store.as('p0');
+  await raw.update(a.H(), { 'members.p0.earned': null, 'members.p0.spent': null });
+  assert.equal(await a.openBank(), true);
+  assert.equal(await a.openBank(), false, 'only once');
+  assert.equal((await stateOf(a)).balance, earned.total);
+  const h = await a.db.get(a.H());
+  assert.equal(h.members.p0.spent, 0);
+});
+
+test('prizes saved before prices existed cost the default tier', async () => {
+  const { players } = await squad(1);
+  const [a] = players;
+  await a.db.update(a.H(), { 'settings.prizes': [{ id: 'old', text: 'Old prize', by: 'p0', at: 1 }] });
+  const s = await stateOf(a);
+  assert.equal(s.prizes[0].price, CONFIG.prizes.tiers.find(t => t.key === CONFIG.prizes.defaultTier).price);
 });

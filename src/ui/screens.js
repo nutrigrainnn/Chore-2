@@ -91,24 +91,53 @@ function scoreboard(ctx) {
     lastLine && el('p', { class: 'section-note', style: 'margin:0' }, lastLine));
 }
 
-/** What the week's winner gets: the pass plus the squad's own prizes. */
+/** The prize shop: spend saved-up points on the squad's prizes. The pass is still for the week's winner. */
 function prizePanel(ctx) {
   const { state } = ctx;
   const solo = state.members.length === 1;
   const prev = state.lastWeek.totals[state.uid] ?? 0;
-  const how = !solo ? 'Most points by Sunday night wins:'
-    : prev ? `Beat last week\u2019s ${prev} points to win:` : 'Score any points this week to win:';
+  const passHow = !solo ? 'Most points by Sunday night wins a pass: skip a chore next week.'
+    : prev ? `Beat last week\u2019s ${prev} points to win a pass: skip a chore next week.` : 'Score any points this week to win a pass: skip a chore next week.';
   return el('section', { class: 'prize-panel', 'aria-labelledby': 'prize-title', 'data-tour': 'prize' },
     el('div', { class: 'prize-head' },
       el('div', { class: 'banner-icon', 'aria-hidden': 'true' }, icon('crown', 26)),
-      el('div', {},
-        el('h2', { id: 'prize-title', class: 'display section-title' }, 'This week\u2019s prize'),
-        el('p', { class: 'prize-how' }, how))),
-    el('ul', { class: 'prize-stickers' },
-      el('li', { class: 'prize-sticker prize-sticker--pass' }, icon('pass', 18), 'A pass: skip a chore next week'),
-      state.prizes.map(p => el('li', { class: 'prize-sticker' }, p.text))),
+      el('div', { style: 'flex:1;min-width:0' },
+        el('h2', { id: 'prize-title', class: 'display section-title' }, 'Prize shop'),
+        el('p', { class: 'prize-how' }, 'Spend points you\u2019ve earned. They stay in the bank after Monday\u2019s reset.')),
+      el('p', { class: 'bank' },
+        el('span', { class: 'bank-num' }, state.balance),
+        el('span', { class: 'bank-label' }, el('span', { class: 'visually-hidden' }, 'points '), 'to spend'))),
+    state.prizes.length
+      ? el('ul', { class: 'shop' }, state.prizes.map(p => {
+        const short = p.price - state.balance;
+        return el('li', { class: 'shop-item' },
+          el('span', { class: 'price-tag', 'aria-hidden': 'true' }, p.price),
+          el('span', { class: 'shop-text' }, p.text, el('span', { class: 'visually-hidden' }, `, ${p.price} points`)),
+          short > 0
+            ? el('span', { class: 'shop-short' }, `${short} more`)
+            : el('button', { class: 'btn btn--sun', type: 'button', 'aria-label': `Buy ${p.text} for ${p.price} points`, onClick: () => ctx.act.buyPrize(p) }, 'Buy'));
+      }))
+      : el('p', { class: 'muted', style: 'margin:0;font-size:var(--fs-sm)' }, 'The shop\u2019s empty. Add a few things worth saving up for.'),
+    boughtList(ctx),
+    el('p', { class: 'prize-pass' }, icon('pass', 18), passHow),
     el('button', { class: 'linkish', type: 'button', style: 'align-self:flex-start', onClick: () => ctx.go.prizes() },
-      state.prizes.length ? 'Change the prizes' : 'Add your own prize'));
+      state.prizes.length ? 'Change the prizes' : 'Stock the shop'));
+}
+
+/** Prizes people have bought but not had yet. The buyer ticks them off, or hands them back for a refund. */
+function boughtList(ctx) {
+  const { state } = ctx;
+  if (!state.buys.length) return null;
+  return el('div', {},
+    el('h3', { class: 'shop-sub' }, 'Bought'),
+    el('ul', { class: 'prize-list', 'aria-label': 'Bought prizes' }, state.buys.map(b => {
+      const mine = b.uid === state.uid;
+      return el('li', {},
+        el('span', {}, mine ? 'You' : nameOf(state, b.uid), ': ', b.text),
+        mine && el('span', { class: 'row', style: 'gap:6px;flex-wrap:nowrap' },
+          el('button', { class: 'btn btn--ghost', type: 'button', 'aria-label': `Hand back ${b.text} for ${b.price} points`, onClick: () => ctx.act.refundPrize(b) }, 'Hand back'),
+          el('button', { class: 'btn', type: 'button', 'aria-label': `Had it: ${b.text}`, onClick: () => ctx.act.hadPrize(b) }, 'Had it')));
+    })));
 }
 
 function section(title, note, items, opts = {}) {
@@ -398,30 +427,45 @@ function accountCard(ctx) {
     el('p', { class: 'muted', style: 'font-size:var(--fs-sm)' }, 'Keeps your squad, points and passes. Your email stays on this phone; the squad never sees it.'));
 }
 
-const PRIZE_IDEAS = ['Picks Friday\u2019s takeaway', 'Gets the comfy spot on the couch', 'Chooses the movie', 'A Saturday sleep-in'];
+const PRIZE_IDEAS = [
+  ['Chooses the movie', 'small'], ['Gets the comfy spot on the couch', 'small'],
+  ['Picks Friday\u2019s takeaway', 'medium'], ['Breakfast in bed', 'big'],
+];
+const tierLabel = (t) => `${t.label} \u00b7 ${t.price}`;
 
 function prizesCard(ctx) {
   const { state, ui } = ctx;
   const full = state.prizes.length >= CONFIG.prizes.max;
-  const ideas = PRIZE_IDEAS.filter(i => !state.prizes.some(p => p.text === i));
-  return el('section', { class: 'card', 'aria-label': 'Winner\u2019s prizes', 'data-tour': 'prizes' },
-    el('h2', { class: 'display section-title' }, 'Winner\u2019s prizes'),
+  const ideas = PRIZE_IDEAS.filter(([i]) => !state.prizes.some(p => p.text === i));
+  const tiers = CONFIG.prizes.tiers;
+  return el('section', { class: 'card', 'aria-label': 'Prize shop', 'data-tour': 'prizes' },
+    el('h2', { class: 'display section-title' }, 'Prize shop'),
     el('p', { class: 'muted', style: 'font-size:var(--fs-sm)' }, state.members.length > 1
-      ? 'The week\u2019s winner gets a pass plus everything here. For the whole squad: anyone can add or remove one.'
-      : 'Beat last week\u2019s you and you get a pass plus everything here. Treat yourself.'),
+      ? 'Anyone can buy these with points they\u2019ve earned. Points stay in the bank after the weekly reset, and spending never touches the scoreboard. Anyone can add, re-price or remove a prize.'
+      : 'Buy these with points you\u2019ve earned. Points stay in the bank after the weekly reset, and spending never touches your score. Treat yourself.'),
     state.prizes.length > 0 && el('ul', { class: 'list' }, state.prizes.map(p => el('li', { class: 'prize-row' },
       el('span', { class: 'prize-text' }, p.text, el('span', { class: 'muted', style: 'font-size:var(--fs-xs)' }, ` \u00b7 added by ${nameOf(state, p.by)}`)),
-      el('button', { class: 'btn btn--ghost btn--icon', type: 'button', 'aria-label': `Remove prize: ${p.text}`, onClick: () => ctx.act.removePrize(p) }, icon('close', 20))))),
+      el('span', { class: 'row', style: 'gap:6px;flex-wrap:nowrap' },
+        el('label', { for: `price-${p.id}`, class: 'visually-hidden' }, `Price of ${p.text}`),
+        el('select', { id: `price-${p.id}`, class: 'select', style: 'width:auto', onChange: (e) => ctx.act.setPrizePrice(p, Number(e.target.value)) },
+          tiers.map(t => el('option', { value: String(t.price), selected: t.price === p.price }, tierLabel(t)))),
+        el('button', { class: 'btn btn--ghost btn--icon', type: 'button', 'aria-label': `Remove prize: ${p.text}`, onClick: () => ctx.act.removePrize(p) }, icon('close', 20)))))),
     full
       ? el('p', { class: 'muted', style: 'font-size:var(--fs-sm)' }, `That\u2019s the most (${CONFIG.prizes.max}). Remove one to add another.`)
       : [
-        el('form', { class: 'row', onSubmit: (e) => { e.preventDefault(); ctx.act.addPrize(); } },
-          el('label', { for: 'prize-new', class: 'visually-hidden' }, 'New prize'),
-          el('input', { id: 'prize-new', class: 'input', style: 'flex:1;min-width:0', value: ui.prizeDraft, maxlength: String(CONFIG.prizes.textMaxLength), placeholder: 'e.g. Picks the takeaway', onInput: (e) => { ui.prizeDraft = e.target.value; } }),
-          el('button', { class: 'btn btn--sun', type: 'submit' }, icon('plus', 20), 'Add')),
+        el('form', { class: 'stack', style: 'gap:var(--sp-2)', onSubmit: (e) => { e.preventDefault(); ctx.act.addPrize(); } },
+          el('div', { class: 'row' },
+            el('label', { for: 'prize-new', class: 'visually-hidden' }, 'New prize'),
+            el('input', { id: 'prize-new', class: 'input', style: 'flex:1;min-width:0', value: ui.prizeDraft, maxlength: String(CONFIG.prizes.textMaxLength), placeholder: 'e.g. Picks the takeaway', onInput: (e) => { ui.prizeDraft = e.target.value; } }),
+            el('button', { class: 'btn btn--sun', type: 'submit' }, icon('plus', 20), 'Add')),
+          el('div', { class: 'row', style: 'gap:var(--sp-2)' },
+            el('span', { id: 'prize-tier-l', style: 'font-weight:700;font-size:var(--fs-sm)' }, 'Price'),
+            el('div', { class: 'seg', role: 'group', 'aria-labelledby': 'prize-tier-l' }, tiers.map(t => el('button', {
+              type: 'button', 'aria-pressed': String(ui.prizeTier === t.key), onClick: () => { ui.prizeTier = t.key; ctx.rerender(); },
+            }, tierLabel(t)))))),
         ui.prizeError && el('p', { class: 'form-error', role: 'alert' }, ui.prizeError),
-        ideas.length > 0 && el('div', { class: 'chips', 'aria-label': 'Prize ideas' }, ideas.map(idea => el('button', {
-          type: 'button', class: 'chip chip--pick', onClick: () => { ui.prizeDraft = idea; ctx.rerender(); },
+        ideas.length > 0 && el('div', { class: 'chips', 'aria-label': 'Prize ideas' }, ideas.map(([idea, tier]) => el('button', {
+          type: 'button', class: 'chip chip--pick', onClick: () => { ui.prizeDraft = idea; ui.prizeTier = tier; ctx.rerender(); },
         }, idea)))]);
 }
 

@@ -52,16 +52,22 @@ If the rewards aren't genuinely wanted, users quit. **Badges and confetti alone 
 - Whoever scores the most points in a week wins a pass for the following week. Draws share the win. Nobody wins a week with no points.
 - A pass hands one of your claimed or assigned chores back to the open board. Whoever does it gets a small bonus.
 - Passes are only valid the week after they're won. The number of passes per win is in config.
-- **Custom prizes:** the squad can add up to 5 of its own prizes for the week's winner ("Picks the takeaway"), on top of the pass. Anyone can add or remove one. The list is locked in when the week is won, and the winner ticks each one off once they've had it.
 - **Solo players** win a pass by beating last week's score ("beat last week's you").
 
-### 2. Favours
+### 2. The prize shop
+
+- The squad stocks a shop with up to 5 of its own prizes ("Picks the takeaway"). Each costs points from a price tier (small 20, medium 50, big 100; tiers in config). Anyone can add, re-price or remove one.
+- Anyone can buy a prize with points they've earned. Unspent points carry over from week to week, so players can save up for the big ones.
+- Spending never lowers the weekly score, so the scoreboard and the winner's pass are unaffected.
+- A bought prize shows on HQ until the buyer marks it "Had it". Until then they can hand it back for a full refund.
+
+### 3. Favours
 
 - Any player can ask the squad for a favour ("Pick up my parcel") and **must name their own reward** ("I'll make you a coffee").
 - Another player takes it, does it, and the asker marks the reward as given. Flow: open → taken → done → settled. The taker can drop it; the asker can cancel while it's open.
 - Favours pay in the asker's reward, not points. Unanswered favours fade after a week.
 
-### 3. Recognition (secondary)
+### 4. Recognition (secondary)
 
 Confetti, sounds and the sergeant's lines are feedback, never the main motivator.
 
@@ -84,7 +90,9 @@ Confetti, sounds and the sergeant's lines are feedback, never the main motivator
 - Base points per mission = effort (S/M/L) × dread (1–3). Dreaded chores are worth more. That's the whole point.
 - The household can adjust weights for specific chores ("The litter box is always max dread").
 - Keep the numbers small and readable: single digits to low double digits per mission.
-- There is one balance: the **weekly score**. It resets every Monday and decides who wins the pass. Points are never spent.
+- There are two numbers per player:
+  - The **weekly score** resets every Monday and decides who wins the pass. Spending never touches it.
+  - The **bank** is every point ever earned minus what's been spent in the prize shop. It carries over between weeks.
 - Put every tuning constant in one config file so the game can be rebalanced without hunting through the code.
 
 ---
@@ -143,11 +151,12 @@ The app must not look like a default template.
 
 - **users/{uid}:** householdId
 - **codes/{code}:** householdId (invite codes)
-- **households/{id}:** name, code, createdBy, memberIds, members (name, colour, ceasefireUntil, ceasefires, challenges), settings (verification, verificationBy, verificationAt, prizes), tourDone
+- **households/{id}:** name, code, createdBy, memberIds, members (name, colour, ceasefireUntil, ceasefires, challenges, earned, spent), settings (verification, verificationBy, verificationAt, prizes: id, text, price, by, at), tourDone
 - **…/chores/{id}:** title, steps (always one now), repeating, repeat (every, unit), rotate, lastAssignee, nextDue, paused, createdBy
 - **…/missions/{id}:** choreId, choreTitle, title, order, effort, dread, status (open, claimed, pending, disputed, done, retired), claimedBy, assigned, raided, passedBy, completedBy, completedAt, earned, doneWeek, active, proof, challenge
-- **…/ledger/{id}:** append-only points entries (uid, points, parts, type, missionId, weekKey, at, by). The single source of truth for scores.
-- **…/passes/{wonWeek_uid}:** uid, wonWeek, validWeek, usedOn, prizes, collected, at
+- **…/ledger/{id}:** append-only points entries (uid, points, parts, type, missionId, weekKey, at, by). The single source of truth for scores. `members.earned` is a running total of each player's entries, kept in step in the same transaction.
+- **…/passes/{wonWeek_uid}:** uid, wonWeek, validWeek, usedOn, at (older passes also carry prizes, collected)
+- **…/buys/{id}:** uid, prizeId, text, price, status (owed, had, refunded), at, hadAt
 - **…/push/{uid}:** subs (each device's push subscription: endpoint and keys)
 - **…/favours/{id}:** from, title, offer, status, takenBy
 - **…/proofs/{missionId}:** compressed photo, deleted once approved
@@ -177,7 +186,7 @@ All phases below are built (see `docs/changelog.md`). Next steps are in `docs/pl
 ## Definition of done (every phase)
 
 - It works on a real device or browser, not just in theory.
-- Tests cover the points ledger, weekly winners and passes, repeating chores, favours, verification, Google accounts, push notifications and the security rules.
+- Tests cover the points ledger, weekly winners and passes, the prize shop, repeating chores, favours, verification, Google accounts, push notifications and the security rules.
 - No point values, limits or timings are hard-coded. They all live in `src/config.js` (and the player cap is mirrored in `firestore.rules`).
 - Every new asset is recorded in `CREDITS.md` with its licence.
 - Add a short note to `docs/changelog.md` saying what changed and anything I need to decide.
@@ -192,7 +201,8 @@ All phases below are built (see `docs/changelog.md`). Next steps are in `docs/pl
 - **Push notifications:** standard Web Push sent by our Railway server (`server/`), not Firebase Cloud Functions, so no paid plan. The server reads Firestore with the calling player's own token, so the security rules still apply. VAPID keys are Railway variables (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`), never in the repo.
 - **Chore breakdown:** removed. A chore is one mission.
 - **Money:** parked. Everything is free.
-- **Seasons, treaty, debts, wallet, shop, power-ups and loot crates:** removed. Replaced by the weekly winner's pass and favours.
+- **Seasons, treaty, debts, wallet, power-ups and loot crates:** removed. Replaced by the weekly winner's pass, favours and the prize shop.
+- **Prize shop:** prizes cost points (spend points you've earned; leftovers carry over; spending never lowers the weekly score).
 - **Household size cap:** 8 players (in config).
 - **Art direction:** Toy army / tabletop. Fonts: Bungee (headings) and Lexend (body). Tokens in `src/styles/tokens.css`.
 - **Hosting:** Railway, deployed from GitHub (`nutrigrainnn/Chore-2`, `main` branch).

@@ -79,6 +79,20 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+      // Prizes bought from the shop. Only the buyer can buy or tick one off.
+      match /buys/{id} {
+        allow read: if isMember(hid);
+        allow create: if isMemberAfter(hid)
+          && request.resource.data.uid == me()
+          && request.resource.data.price is int
+          && request.resource.data.status == 'owed';
+        allow update: if isMember(hid)
+          && resource.data.uid == me()
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.price == resource.data.price;
+        allow delete: if false;
+      }
+
       // Proof photos: small, and deleted once approved.
       match /proofs/{id} {
         allow read, delete: if isMember(hid);

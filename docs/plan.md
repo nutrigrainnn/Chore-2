@@ -29,8 +29,9 @@
 
 ## How the rewards work now
 
-- **Weekly score.** Points go into an append-only ledger. The scoreboard shows this week's totals and resets every Monday (local time). Points are never spent.
+- **Weekly score.** Points go into an append-only ledger. The scoreboard shows this week's totals and resets every Monday (local time). Spending never lowers it.
 - **The winner's pass.** The top scorer of last week gets a pass for this week (draws share it; nobody wins with 0 points). Using it hands one of your claimed or assigned missions back to the open board; whoever does it gets a small bonus. Solo players win by beating last week's score.
+- **Prize shop.** The squad's own prizes, each priced small (20), medium (50) or big (100). Anyone buys with banked points: everything they've ever earned minus what they've spent, carried across weeks. Bought prizes show on HQ until the buyer marks them "Had it" (or hands them back for a refund).
 - **Favours.** Ask the squad for a favour and name your own reward. Open → taken → done → settled. Unanswered favours fade after 7 days.
 
 ## Proof photos (verification)
@@ -64,7 +65,7 @@ Why step 3: sign-in pages are served through our own address, so it works in hom
 
 ## Next steps
 
-1. Do the Google sign-in steps and re-publish the rules (above), then play a real week with your household.
-2. Tune numbers in `src/config.js` after that first week.
+1. Re-publish `firestore.rules` (the prize shop adds a `buys` section), then play a real week with your household.
+2. Tune numbers in `src/config.js` after that first week, including the prize prices (`prizes.tiers`).
 3. Decide the open questions in `CLAUDE.md`: native apps, and whether proof-photo changes need the squad's agreement.
 4. Offline support beyond Firestore's cache (a service worker for the app shell).

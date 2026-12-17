@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-17: Prize shop
+
+- **Prizes cost points now.** Each prize has a price: small (20), medium (50) or big (100). Pick one when you add a prize in Squad → Prize shop, or change it later.
+- **Anyone can buy** with points they've earned. The HQ panel shows your points to spend, each prize's price, and a Buy button (or how many more points you need).
+- **Points carry over.** Your bank is everything you've ever earned minus what you've spent, so you can save up across weeks. Spending never lowers the weekly score, so the scoreboard and the winner's pass work exactly as before. A redo after a challenge takes those points back out of the bank too.
+- **Bought prizes** show on HQ for the whole squad until the buyer taps "Had it". Changed your mind? "Hand back" refunds the points. The squad gets a heads-up when someone cashes in.
+- The week's winner still gets the pass. New passes no longer come with the prize list; old ones keep their "Had it" buttons.
+- Existing squads work out each player's bank from their points history the first time the app opens. Prizes added before prices existed cost the medium price.
+- Tests: 54 unit and game tests, 20 emulator tests (including the new `buys` rules).
+
+**For you to do:** re-publish `firestore.rules` in the Firebase console (Firestore → Rules). Until then, buying a prize fails with a permissions error. Prices live in `src/config.js` under `prizes.tiers` if 20/50/100 feels off after a week.
+
 ## 2026-12-17: Prizes on HQ, no example chore
 
 - **HQ shows this week's prize** right under the scoreboard: the pass plus any custom prizes, as stickers. "Add your own prize" jumps to the prizes card in Squad.

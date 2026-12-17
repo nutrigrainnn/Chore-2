@@ -14,6 +14,7 @@ import { createNotifier } from './ui/notify.js';
 import { createPush, PushError } from './ui/push.js';
 import { doneLine, clearedLine } from './ui/sarge.js';
 import { displayPoints } from './core/points.js';
+import { tierPrice } from './core/prizes.js';
 
 const params = new URLSearchParams(location.search);
 const TABS = ['hq', 'chores', 'favours', 'squad'];
@@ -27,7 +28,7 @@ const ui = {
   capture: '', listening: false,
   choreForm: { title: '', every: 1, unit: 'week', rotate: true, firstUp: null }, choreError: null,
   favourForm: { title: '', offer: '' }, favourError: null,
-  prizeDraft: '', prizeError: null,
+  prizeDraft: '', prizeError: null, prizeTier: CONFIG.prizes.defaultTier,
   onboarding: { name: '', code: (params.get('join') ?? '').toUpperCase(), mode: params.get('join') ? 'join' : 'start', error: null, busy: false },
   tour: null, tourDismissed: false,
   accountConflict: false, confirmSignOut: false,
@@ -99,6 +100,7 @@ async function housekeeping() {
   lastHousekeeping = Date.now();
   await run(async () => {
     await game.removeExampleMission();
+    await game.openBank();
     const made = await game.ensureRepeats();
     const { winners, newPasses } = await game.settleWeek();
     for (const pid of newPasses) push.event('won', pid);
@@ -245,9 +247,23 @@ const act = {
     ui.prizeError = null;
     if (!ui.prizeDraft.trim()) { ui.prizeError = 'Name the prize first.'; render(); return; }
     feel('tap');
-    if (await run(() => game.addPrize(ui.prizeDraft))) { ui.prizeDraft = ''; toast('Prize added. Worth fighting for.'); render(); }
+    if (await run(() => game.addPrize(ui.prizeDraft, tierPrice(ui.prizeTier)))) { ui.prizeDraft = ''; toast('In the shop. Worth saving up for.'); render(); }
   },
   async removePrize(p) { feel('tap'); await run(() => game.removePrize(p.id)); },
+  async setPrizePrice(p, price) { feel('tap'); await run(() => game.setPrizePrice(p.id, price)); },
+  async buyPrize(p) {
+    feel('cleared');
+    const b = await run(() => game.buyPrize(p.id));
+    if (b) { confetti(); toast(`Bought: ${b.text}. Enjoy the spoils.`); }
+  },
+  async hadPrize(b) {
+    feel('favour');
+    if (await run(() => game.hadPrize(b.id))) toast('Spoils enjoyed. Back to it.');
+  },
+  async refundPrize(b) {
+    feel('tap');
+    if (await run(() => game.refundPrize(b.id))) toast(`Handed back. ${b.price} points back in the bank.`);
+  },
   async collectPrize(pass, i) {
     feel('favour');
     if (await run(() => game.collectPrize(pass.id, i))) toast('Enjoy the spoils.');

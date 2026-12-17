@@ -71,6 +71,24 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .prize-sticker:nth-child(even) { transform: rotate(-1.5deg); }
 .prize-sticker:nth-child(odd) { transform: rotate(1deg); }
 .prize-sticker--pass { background: var(--c-sky); }
+.bank { margin: 0; display: flex; flex-direction: column; align-items: center; flex: none; line-height: 1; }
+.bank-num {
+  font-family: var(--font-display); font-size: var(--fs-xl); min-width: 56px; text-align: center; padding: 6px 8px;
+  background: var(--c-grass); color: var(--on-colour); border: var(--border) solid var(--c-ink); border-radius: var(--r-sm); box-shadow: var(--sh-sm);
+}
+.bank-label { font-size: var(--fs-xs); font-weight: 700; margin-top: 4px; color: var(--muted); }
+.shop { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.shop-item { display: flex; align-items: center; gap: var(--sp-3); min-height: var(--tap); }
+.price-tag {
+  flex: none; min-width: 48px; height: 36px; display: grid; place-items: center; padding: 0 8px;
+  font-family: var(--font-display); background: var(--c-sun); color: var(--on-colour);
+  border: var(--border) solid var(--c-ink); border-radius: var(--r-sm); box-shadow: var(--sh-sm); transform: rotate(-2deg);
+}
+.shop-text { flex: 1; min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+.shop-short { flex: none; font-size: var(--fs-sm); font-weight: 700; color: var(--muted); }
+.shop-sub { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); text-transform: uppercase; letter-spacing: 0.04em; }
+.prize-pass { margin: 0; display: flex; align-items: flex-start; gap: 6px; font-size: var(--fs-sm); color: var(--muted); }
+.prize-pass svg { flex: none; margin-top: 2px; }
 .prize-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
 .prize-text { font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
 .banner-icon {

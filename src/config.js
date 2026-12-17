@@ -34,9 +34,18 @@ export const CONFIG = Object.freeze({
   },
 
   prizes: {
-    // Custom rewards the squad adds for the week's winner, on top of the pass.
+    // The squad's prize shop. Prizes cost points; anyone can buy one with the
+    // points they've earned. Spending never lowers the weekly score.
     max: 5,
     textMaxLength: 60,
+    // Price tiers, cheapest first. A prize costs one of these.
+    tiers: [
+      { key: 'small', label: 'Small', price: 20 },
+      { key: 'medium', label: 'Medium', price: 50 },
+      { key: 'big', label: 'Big', price: 100 },
+    ],
+    // Tier for new prizes (and for older prizes saved before prices existed).
+    defaultTier: 'medium',
   },
 
   repeat: {

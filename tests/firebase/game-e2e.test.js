@@ -50,7 +50,7 @@ test('two players play a game through Firebase with the rules on', async () => {
 
   await ari.captureChore('take out the bins', { repeat: { every: 1, unit: 'week' }, rotate: true, firstUp: ari.uid });
 
-  await bo.addPrize('Picks the takeaway');
+  await bo.addPrize('Picks the takeaway', 20);
 
   // Proof photos: squad-wide; switching off waves through what's waiting.
   await bo.setVerification(true);
@@ -62,9 +62,16 @@ test('two players play a game through Firebase with the rules on', async () => {
   clock.t += 7 * DAY;
   assert.deepEqual((await bo.settleWeek()).winners, [ari.uid]);
   const [pass] = await ari.db.query(ari.H('passes'), [['uid', '==', ari.uid]]);
-  assert.deepEqual(pass.prizes, ['Picks the takeaway']);
-  await ari.collectPrize(pass.id, 0);
-  await assert.rejects(bo.collectPrize(pass.id, 0), { code: 'not-yours' });
+  assert.equal(pass.validWeek > pass.wonWeek, true);
+
+  // Prize shop: last week's points are still there to spend.
+  const shop = (await ari.db.get(ari.H())).settings.prizes;
+  await assert.rejects(bo.buyPrize(shop[0].id), { code: 'short' });
+  await ari.complete((await ari.captureChore('clean the garage')).missionIds[0]);
+  const bought = await ari.buyPrize(shop[0].id);
+  assert.equal(bought.price, 20);
+  await assert.rejects(bo.hadPrize(bought.id), { code: 'not-yours' });
+  await ari.hadPrize(bought.id);
   assert.ok(await ari.ensureRepeats() > 0);
 
   const again = await device('ari-again');

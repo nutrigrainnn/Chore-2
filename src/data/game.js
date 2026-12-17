@@ -6,6 +6,7 @@ import { weekKey, prevWeekKey, addPeriod, DAY } from '../core/time.js';
 import { earnedPoints, isRaidable } from '../core/points.js';
 import { weeklyTotals, ranking, hasCatchUp, weekWinners } from '../core/scores.js';
 import { planChore } from '../core/chore.js';
+import { tierPrice, isPrice, prizePrice, balanceOf } from '../core/prizes.js';
 import {
   validRepeat, nextDueAfter, nextAssignee, favourAction,
   onCeasefire, canCallCeasefire, approvalsNeeded, challengeResult,
@@ -28,6 +29,15 @@ function pushKey(endpoint) {
 
 function cleanText(s, max) {
   return String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+/**
+ * Keep a member's lifetime points in step with a ledger entry (inside the same
+ * transaction). Players whose bank isn't open yet are left for openBank().
+ */
+function bank(tx, ref, h, uid, points) {
+  const earned = h.members?.[uid]?.earned;
+  if (typeof earned === 'number') tx.update(ref, { [`members.${uid}.earned`]: earned + points });
 }
 
 export class Game {
@@ -62,7 +72,7 @@ export class Game {
   }
 
   newMember(name, colour) {
-    return { name, colour, joinedAt: this.now(), ceasefireUntil: 0, ceasefires: [], challenges: [] };
+    return { name, colour, joinedAt: this.now(), ceasefireUntil: 0, ceasefires: [], challenges: [], earned: 0, spent: 0 };
   }
 
   /**
@@ -138,9 +148,9 @@ export class Game {
   watch(cb, onError) {
     const wk = weekKey(this.now());
     const keys = [wk, prevWeekKey(wk), prevWeekKey(prevWeekKey(wk))];
-    const state = { household: null, active: [], doneThisWeek: [], ledger: [], chores: [], favours: [], passes: [] };
+    const state = { household: null, active: [], doneThisWeek: [], ledger: [], chores: [], favours: [], passes: [], buys: [] };
     const ready = new Set();
-    const parts = ['household', 'active', 'doneThisWeek', 'ledger', 'chores', 'favours', 'passes'];
+    const parts = ['household', 'active', 'doneThisWeek', 'ledger', 'chores', 'favours', 'passes', 'buys'];
     const emit = (part) => (value) => {
       state[part] = value;
       ready.add(part);
@@ -154,6 +164,7 @@ export class Game {
       this.db.watchQuery(this.H('chores'), [['repeating', '==', true]], emit('chores'), onError),
       this.db.watchQuery(this.H('favours'), [['status', 'in', ['open', 'taken', 'done']]], emit('favours'), onError),
       this.db.watchQuery(this.H('passes'), [['validWeek', '==', wk]], emit('passes'), onError),
+      this.db.watchQuery(this.H('buys'), [['status', '==', 'owed']], emit('buys'), onError),
     ];
     return () => unsubs.forEach(u => u());
   }
@@ -188,7 +199,9 @@ export class Game {
       verification: Boolean(h.settings?.verification),
       verificationBy: h.settings?.verificationBy ?? null,
       verificationAt: h.settings?.verificationAt ?? null,
-      prizes: h.settings?.prizes ?? [],
+      prizes: (h.settings?.prizes ?? []).map(p => ({ ...p, price: prizePrice(p) })).sort((a, b) => a.price - b.price),
+      balance: Math.max(0, balanceOf(h.members[this.uid])),
+      buys: (raw.buys ?? []).sort((a, b) => b.at - a.at),
       approvalsNeeded: approvalsNeeded(memberIds.length),
       lastWeek: { key: lastKey, totals: lastTotals, winners: weekWinners(lastTotals, beforeTotals) },
       tourDone: Boolean(h.tourDone?.[this.uid]),
@@ -373,6 +386,7 @@ export class Game {
         uid, points: earned.total, parts: earned.parts, type: 'mission', missionId: mid,
         title: m.title, weekKey: wk, at: now, by: uid,
       });
+      bank(tx, this.H(), h, uid, earned.total);
       result = { earned, choreId: m.choreId, pending: needs > 0 };
     });
     if (result.choreId) {
@@ -401,9 +415,7 @@ export class Game {
       await this.db.transaction(async (tx) => {
         if (await tx.get(this.H(`passes/${pid}`))) return;
         newPasses.push(pid);
-        // The squad's custom prizes at the moment the week is settled.
-        const prizes = (h.settings?.prizes ?? []).map(p => p.text);
-        tx.set(this.H(`passes/${pid}`), { uid, wonWeek: last, validWeek: wk, usedOn: null, usedAt: null, count: CONFIG.pass.perWin, prizes, collected: [], at: now });
+        tx.set(this.H(`passes/${pid}`), { uid, wonWeek: last, validWeek: wk, usedOn: null, usedAt: null, count: CONFIG.pass.perWin, at: now });
       });
     }
     return { winners, newPasses: [...new Set(newPasses)] };
@@ -450,18 +462,28 @@ export class Game {
     return true;
   }
 
-  /* ---------------- custom prizes ---------------- */
+  /* ---------------- the prize shop ---------------- */
 
-  /** Add a prize the week's winner gets on top of the pass. Anyone in the squad can. */
-  async addPrize(text) {
+  /** Add a prize to the shop. Anyone in the squad can. */
+  async addPrize(text, price = tierPrice(CONFIG.prizes.defaultTier)) {
     const t = cleanText(text, CONFIG.prizes.textMaxLength);
     if (!t) throw new GameError('empty', 'Name the prize first.');
+    if (!isPrice(price)) throw new GameError('price', 'Pick a price.');
     await this.db.transaction(async (tx) => {
       const h = await tx.get(this.H());
       const prizes = h.settings?.prizes ?? [];
       if (prizes.length >= CONFIG.prizes.max) throw new GameError('limit', `That\u2019s the most prizes (${CONFIG.prizes.max}). Remove one first.`);
       if (prizes.some(p => p.text.toLowerCase() === t.toLowerCase())) throw new GameError('dupe', 'That prize is already on the list.');
-      tx.update(this.H(), { 'settings.prizes': [...prizes, { id: this.db.newId(), text: t, by: this.uid, at: this.now() }] });
+      tx.update(this.H(), { 'settings.prizes': [...prizes, { id: this.db.newId(), text: t, price, by: this.uid, at: this.now() }] });
+    });
+    return true;
+  }
+
+  async setPrizePrice(id, price) {
+    if (!isPrice(price)) throw new GameError('price', 'Pick a price.');
+    await this.db.transaction(async (tx) => {
+      const h = await tx.get(this.H());
+      tx.update(this.H(), { 'settings.prizes': (h.settings?.prizes ?? []).map(p => (p.id === id ? { ...p, price } : p)) });
     });
     return true;
   }
@@ -474,7 +496,72 @@ export class Game {
     return true;
   }
 
-  /** The winner ticks off a prize once they've had it. */
+  /**
+   * Older households were made before points could be spent. Work out this
+   * player's lifetime points from the ledger once, then keep a running total.
+   */
+  async openBank() {
+    const uid = this.uid;
+    const h0 = await this.db.get(this.H());
+    if (!h0 || typeof h0.members?.[uid]?.earned === 'number') return false;
+    const mine = await this.db.query(this.H('ledger'), [['uid', '==', uid]]);
+    const earned = mine.reduce((sum, e) => sum + e.points, 0);
+    let opened = false;
+    await this.db.transaction(async (tx) => {
+      const h = await tx.get(this.H());
+      const me = h.members[uid];
+      if (typeof me.earned === 'number') return;
+      opened = true;
+      tx.update(this.H(), { [`members.${uid}.earned`]: earned, [`members.${uid}.spent`]: me.spent ?? 0 });
+    });
+    return opened;
+  }
+
+  /** Buy a prize from the shop with points you've earned. Your weekly score stays the same. */
+  async buyPrize(prizeId) {
+    const uid = this.uid, now = this.now();
+    let bought;
+    await this.db.transaction(async (tx) => {
+      const h = await tx.get(this.H());
+      const prize = (h.settings?.prizes ?? []).find(p => p.id === prizeId);
+      if (!prize) throw new GameError('gone', 'That prize isn\u2019t in the shop any more.');
+      const price = prizePrice(prize);
+      const me = h.members[uid];
+      const left = balanceOf(me);
+      if (left < price) throw new GameError('short', `You need ${price - left} more points for that.`);
+      const id = this.db.newId();
+      tx.update(this.H(), { [`members.${uid}.spent`]: (me.spent ?? 0) + price });
+      tx.set(this.H(`buys/${id}`), { uid, prizeId, text: prize.text, price, status: 'owed', at: now, hadAt: null });
+      bought = { id, text: prize.text, price, left: left - price };
+    });
+    return bought;
+  }
+
+  /** The buyer ticks a prize off once they've had it. */
+  async hadPrize(buyId) {
+    await this.db.transaction(async (tx) => {
+      const b = await tx.get(this.H(`buys/${buyId}`));
+      if (!b || b.uid !== this.uid) throw new GameError('not-yours', 'That prize isn\u2019t yours.');
+      if (b.status !== 'owed') return;
+      tx.update(this.H(`buys/${buyId}`), { status: 'had', hadAt: this.now() });
+    });
+    return true;
+  }
+
+  /** Changed your mind? Hand a prize back before you've had it and get the points back. */
+  async refundPrize(buyId) {
+    await this.db.transaction(async (tx) => {
+      const b = await tx.get(this.H(`buys/${buyId}`));
+      const h = await tx.get(this.H());
+      if (!b || b.uid !== this.uid) throw new GameError('not-yours', 'That prize isn\u2019t yours.');
+      if (b.status !== 'owed') throw new GameError('had', 'You\u2019ve already had that one.');
+      tx.update(this.H(`buys/${buyId}`), { status: 'refunded', hadAt: this.now() });
+      tx.update(this.H(), { [`members.${b.uid}.spent`]: Math.max(0, (h.members[b.uid].spent ?? 0) - b.price) });
+    });
+    return true;
+  }
+
+  /** Legacy: winners from before the shop tick off prizes that came with their pass. */
   async collectPrize(pid, index) {
     await this.db.transaction(async (tx) => {
       const p = await tx.get(this.H(`passes/${pid}`));
@@ -617,6 +704,7 @@ export class Game {
           uid: m.completedBy, points: -m.earned, parts: [{ type: 'redo', points: -m.earned }], type: 'redo',
           missionId: mid, title: m.title, weekKey: m.doneWeek, at: now, by: this.uid,
         });
+        bank(tx, this.H(), h, m.completedBy, -m.earned);
         tx.update(this.H(`missions/${mid}`), {
           status: 'open', active: true, claimedBy: null, completedBy: null, completedAt: null, doneWeek: null,
           earned: null, assigned: false, raided: false, openedAt: now, proof: null, 'challenge.result': 'redo',

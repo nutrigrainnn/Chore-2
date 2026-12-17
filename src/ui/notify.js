@@ -49,7 +49,10 @@ export function createNotifier({ pushOn = () => false } = {}) {
       const prizeTexts = (s) => s.prizes.map(p => p.text).join('|');
       if (prizeTexts(prev) !== prizeTexts(next)) {
         const added = next.prizes.find(p => !prev.prizes.some(q => q.id === p.id));
-        if (added && added.by !== next.uid) toast(`New prize for the week\u2019s winner: ${added.text}`);
+        if (added && added.by !== next.uid) toast(`New in the prize shop: ${added.text} (${added.price})`);
+      }
+      for (const b of next.buys ?? []) {
+        if (b.uid !== next.uid && !(prev.buys ?? []).some(q => q.id === b.id)) toast(`${name(b.uid)} cashed in ${b.price} points: ${b.text}`);
       }
       const needs = (s) => s.missions.filter(m => m.status === 'pending' && m.completedBy !== s.uid && !m.proof.approvals.includes(s.uid)).length;
       if (needs(next) > needs(prev)) api.send('A finished mission needs your thumbs-up.');
